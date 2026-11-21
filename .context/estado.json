@@ -1,15 +1,15 @@
 {
   "fase": "Fase 0",
-  "bloco_atual": "FASE0-BLOCO2",
+  "bloco_atual": "FASE0-BLOCO3",
   "status": "concluido",
-  "proximo_passo": "Validar Ollama e iniciar o Bloco 3",
-  "ultimo_checkpoint": "9671b25",
+  "proximo_passo": "Iniciar o Bloco 4 - FastAPI minimo com health e autenticacao",
+  "ultimo_checkpoint": "a0840db",
   "arquivos_permitidos": [
     ".gitignore",
     ".env.example",
     ".clinerules/project-rules.md",
     ".context/",
-    "orquestrador_ia/requirements-dev.lock"
+    "requirements-dev.lock"
   ],
   "duvidas": []
 }

@@ -13,4 +13,8 @@
 
 ## Alterações
 
-Nenhuma alteração arquitetural registrada nesta tarefa.
+### Estrutura física da raiz
+
+Data: 2026-11-21
+
+Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é a raiz do projeto. Não criar a subpasta `orquestrador_ia`. A estrutura documental e técnica deve ficar diretamente em `app/`, `config/`, `tests/`, `docs/` e `.context/` na raiz.
