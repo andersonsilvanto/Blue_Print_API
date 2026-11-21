@@ -68,3 +68,11 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 - Status: aprovada pelo responsável em 2026-11-21.
 - Manter Python 3.15.2.
 - Suporte oficial das dependências a essa versão não foi confirmado; não declarar compatibilidade oficial.
+
+### ADR-007 — Conteúdo de mensagens em partes de texto
+
+- Status: aprovada pelo responsável em 2026-11-21.
+- O campo `content` de cada mensagem aceita uma string ou uma lista de partes no formato `{ "type": "text", "text": "..." }`.
+- Partes `text` são concatenadas em uma única string, preservando sua ordem, antes da chamada ao adaptador.
+- Parte de qualquer tipo diferente de `text`, lista vazia, parte sem `text` ou `text` que não seja string é rejeitada com HTTP 400 e erro OpenAI-compatible.
+- As demais regras do Bloco 5 permanecem inalteradas: autenticação, `X-Data-Class` ausente/inválido tratado como `private`, aliases, fail closed, HTTP 503 sem downgrade, rejeição de `stream=true` e ausência de prompts/respostas/chaves em logs.

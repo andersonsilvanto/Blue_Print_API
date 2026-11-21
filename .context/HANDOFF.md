@@ -2,7 +2,7 @@
 
 ## Estado atual
 
-FASE0-BLOCO5 implementado na raiz oficial `D:\blueprint\Blue_Print_API`. Nenhum commit foi criado.
+FASE0-BLOCO6A-CONTENT-LISTA implementado na raiz oficial `D:\blueprint\Blue_Print_API`, aguardando reteste do Cline pelo gateway. O Bloco 6 não está concluído até o Cline responder com sucesso. Nenhum commit foi criado.
 
 ## Concluído nesta raiz
 
@@ -18,22 +18,33 @@ FASE0-BLOCO5 implementado na raiz oficial `D:\blueprint\Blue_Print_API`. Nenhum 
 - Sem SQLite/telemetria. Logs de mensagens do LiteLLM desativados; erros do provedor sanitizados.
 - ADRs registrados em `.context/DECISOES.md`; incerteza de compatibilidade Python registrada em `.context/DUVIDAS.md`.
 
+## Alterações FASE0-BLOCO6A-CONTENT-LISTA
+
+- `ChatMessage.content` mantém suporte a string e aceita lista não vazia no formato estrito `{"type":"text","text": string}`.
+- Partes text são concatenadas na ordem antes da chamada LiteLLM.
+- Partes não-texto, lista vazia, falta de `text`, `text` não-string ou propriedades extras são rejeitadas com HTTP 400 OpenAI-compatible; o conteúdo não é incluído na mensagem de erro.
+- ADR-007 registrada em `.context/DECISOES.md`.
+- Streaming continua fora do escopo; os campos extras conhecidos foram registrados como pendentes em `.context/DUVIDAS.md`.
+
 ## Validação
 
-- `pytest -q`: 20 passaram.
+- `pytest -q`: 28 passaram.
 - Ruff: todos os checks passaram.
 - `pip check`: nenhum requisito quebrado.
 - `compileall`: passou.
 - JSON de estado e YAML de modelos foram carregados e validados.
 
-## Pendências
+## Próximo passo e pendências
 
+- Retestar Cline através do gateway e registrar o resultado; não declarar Bloco 6 concluído antes de uma resposta bem-sucedida.
+- Streaming exigido pelo Cline requer ADR própria antes de implementação.
+- Campos extras (`stream_options`, `tools`, `tool_choice`, `top_p`, `n`, `stop`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`, `seed`) seguem rejeitados até definição explícita.
+- Decidir se as mudanças exigem Documento Principal v3.2; não criar essa versão sem aprovação.
 - Suporte oficial do LiteLLM e demais dependências ao Python 3.15.2 não confirmado.
-- Não foi executada chamada real ao modelo pelo endpoint nesta tarefa; testes mockam LiteLLM.
 
 ## Restrições
 
-- Não iniciar Bloco 6 nem fase posterior sem autorização.
+- Não avançar para streaming ou Bloco 7.
 - Não ler/exibir `.env`.
 - `C:\Users\anderson\Documents\Blue_Print_API` está fora do projeto e não foi acessada.
 - Nenhum commit foi criado.

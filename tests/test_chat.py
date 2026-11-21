@@ -140,6 +140,139 @@ def test_chat_calls_litellm_with_local_model_and_no_streaming(
     assert completion.call_args.kwargs["api_base"] == "http://127.0.0.1:11434"
 
 
+def test_chat_accepts_single_text_content_part(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    completion = Mock(
+        return_value={
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": "response"},
+                    "finish_reason": "stop",
+                }
+            ]
+        }
+    )
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            **CHAT_BODY,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": "hello"}],
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert completion.call_args.kwargs["messages"][0]["content"] == "hello"
+
+
+def test_chat_concatenates_multiple_text_parts_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    completion = Mock(
+        return_value={
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": "response"},
+                    "finish_reason": "stop",
+                }
+            ]
+        }
+    )
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            **CHAT_BODY,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "first "},
+                        {"type": "text", "text": "second"},
+                    ],
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert completion.call_args.kwargs["messages"][0]["content"] == "first second"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [{"type": "image_url", "image_url": {"url": "https://example.invalid/x.png"}}],
+        [],
+        [{"type": "text"}],
+        [{"type": "text", "text": 12}],
+        [{"type": "text", "text": "valid", "extra": "not-allowed"}],
+    ],
+)
+def test_chat_rejects_invalid_content_parts(content: object) -> None:
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            **CHAT_BODY,
+            "messages": [{"role": "user", "content": content}],
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_request"
+    assert "content" in response.json()["error"]["message"].lower()
+
+
+def test_concatenated_text_content_is_not_logged(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    concatenated_text = "private text-part marker"
+    completion = Mock(
+        return_value={
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": "response marker"},
+                    "finish_reason": "stop",
+                }
+            ]
+        }
+    )
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            **CHAT_BODY,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "private "},
+                        {"type": "text", "text": "text-part marker"},
+                    ],
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert concatenated_text not in caplog.text
+    assert "response marker" not in caplog.text
+
+
 def test_provider_failure_returns_sanitized_error_without_echoing_content(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

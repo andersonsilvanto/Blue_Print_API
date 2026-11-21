@@ -1,5 +1,3 @@
 # Active Context
 
-Etapa atual: proteger credenciais e configurar regras operacionais iniciais do Cline.
-
-Sem implementação do Pipeline, de provedores ou do servidor nesta etapa.
+Foco: retestar no Cline o envio de `content` como lista de partes text através do gateway. A implementação não é considerada concluída até uma resposta bem-sucedida do Cline. Streaming e Bloco 7 fora de escopo.

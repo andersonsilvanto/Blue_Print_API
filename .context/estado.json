@@ -1,34 +1,51 @@
 {
-  "fase": "Fase 0/1",
-  "bloco_atual": "FASE0-BLOCO5",
-  "status": "concluido",
-  "proximo_passo": "Aguardar autorização antes de iniciar qualquer bloco posterior",
+  "fase": "Fase 1",
+  "bloco_atual": "FASE0-BLOCO6A-CONTENT-LISTA",
+  "status": "implementado_aguardando_reteste_cline",
+  "proximo_passo": "Retestar Cline pelo gateway e registrar o resultado; não avançar para streaming ou Bloco 7",
   "raiz_oficial": "D:\\blueprint\\Blue_Print_API",
   "python": "3.15.2",
   "venv": ".venv",
   "commit": null,
-  "arquivos_permitidos": [
-    "app/__init__.py",
+  "criterios": [
+    "content string continua funcionando",
+    "Uma ou várias partes text são aceitas e concatenadas em ordem",
+    "Parte não-texto, lista vazia, parte sem texto ou texto não-string retorna HTTP 400 OpenAI-compatible",
+    "Texto concatenado não aparece em logs",
+    "stream=true continua retornando stream_not_supported sem chamar o adaptador",
+    "Testes existentes de autenticação, model_not_found, 503 e X-Data-Class continuam passando",
+    "pytest, ruff e pip check passam",
+    "Bloco 6 não é concluído até resposta validada pelo Cline"
+  ],
+  "arquivos_alterados": [
     "app/main.py",
-    "app/security.py",
-    "app/routing.py",
-    "app/models_config.py",
-    "config/models.yaml",
-    "tests/test_health.py",
     "tests/test_chat.py",
     ".context/DECISOES.md",
     ".context/DUVIDAS.md",
     ".context/estado.json",
-    ".context/HANDOFF.md"
+    ".context/HANDOFF.md",
+    ".context/progress.md",
+    ".context/activeContext.md"
+  ],
+  "arquivos_permitidos": [
+    "app/main.py",
+    "tests/test_chat.py",
+    ".context/DECISOES.md",
+    ".context/DUVIDAS.md",
+    ".context/estado.json",
+    ".context/HANDOFF.md",
+    ".context/progress.md",
+    ".context/activeContext.md"
   ],
   "duvidas": [
-    "Suporte oficial das dependências ao Python 3.15.2 não confirmado"
+    "Suporte oficial das dependências ao Python 3.15.2 não confirmado",
+    "Reteste end-to-end do Cline ainda pendente",
+    "Streaming, campos extras e versão do Documento Principal pendentes de decisão"
   ],
   "evidencias": {
-    "pytest": "20 passed",
-    "ruff": "passed",
+    "pytest": "28 passed",
+    "ruff": "All checks passed",
     "pip_check": "No broken requirements found",
-    "compileall": "passed",
-    "ollama_real_chat_integration": "not run"
+    "cline_retest": "pending"
   }
 }

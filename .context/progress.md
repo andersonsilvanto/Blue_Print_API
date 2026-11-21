@@ -13,4 +13,4 @@
 
 ## Em andamento
 
-- Bloco 4 pendente: FastAPI mínimo com `/health` e autenticação de teste.
+- 2026-11-21 — FASE0-BLOCO6A-CONTENT-LISTA: `content` string ou lista de partes text implementado. Testes: 28 passaram; Ruff passou; `pip check` sem dependências quebradas. Reteste do Cline pendente; Bloco 6 ainda não concluído.

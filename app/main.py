@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from openai import APIError as ProviderAPIError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models_config import DataClass, ModelsConfig, load_models_config
 from app.routing import resolve_alias
@@ -34,6 +34,32 @@ class ChatMessage(BaseModel):
 
     role: Literal["system", "developer", "user", "assistant", "tool"]
     content: str
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def normalize_content(cls, value: object) -> str:
+        if isinstance(value, str):
+            return value
+
+        if not isinstance(value, list) or not value:
+            raise ValueError(
+                "Message content must be a string or a non-empty list of text parts."
+            )
+
+        text_parts: list[str] = []
+        for part in value:
+            if (
+                not isinstance(part, dict)
+                or set(part) != {"type", "text"}
+                or part.get("type") != "text"
+                or not isinstance(part.get("text"), str)
+            ):
+                raise ValueError(
+                    "Each content part must contain only type='text' and string text."
+                )
+            text_parts.append(part["text"])
+
+        return "".join(text_parts)
 
 
 class ChatCompletionRequest(BaseModel):
@@ -66,11 +92,19 @@ def openai_error(
 async def request_validation_error(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    del request, exc
+    del request
+    content_error = any(
+        "content" in error.get("loc", ()) for error in exc.errors()
+    )
+    message = (
+        "Message content must be a string or a non-empty list of text parts."
+        if content_error
+        else "The request payload is invalid."
+    )
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
         content=openai_error(
-            "The request payload is invalid.",
+            message,
             "invalid_request_error",
             "invalid_request",
         ),
