@@ -1,0 +1,19 @@
+{
+  "objetivo": "Preparação inicial do projeto",
+  "fase": "Fase 0",
+  "task_id": "FASE0-BLOCO1",
+  "proximo_passo": "Preparar repositório e ambiente",
+  "criterios_aceite": [
+    "Pasta orquestrador_ia criada sem sobrescrever arquivos existentes",
+    "Git inicializado e disponível",
+    "Ambiente virtual .venv criado com Python 3.12+ (ou versão compatível documentada)",
+    "Dependências mínimas instaladas e registradas em requirements-dev.lock",
+    "Estado do Ollama verificado e registrado (instalado ou não, modelos listados)"
+  ],
+  "arquivos_permitidos": [
+    "orquestrador_ia/.venv/",
+    "orquestrador_ia/requirements-dev.lock",
+    "orquestrador_ia/.git/"
+  ],
+  "duvidas": []
+}
