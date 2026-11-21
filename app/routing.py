@@ -1,0 +1,79 @@
+from dataclasses import dataclass
+from ipaddress import ip_address
+from urllib.parse import urlparse
+
+from fastapi import HTTPException, status
+
+from app.models_config import TIER_RANK, DataClass, ModelsConfig
+
+
+def is_loopback_url(url: str) -> bool:
+    hostname = urlparse(url).hostname
+    if hostname == "localhost":
+        return True
+    if hostname is None:
+        return False
+    try:
+        return ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
+@dataclass(frozen=True)
+class RouteTarget:
+    provider: str
+    model: str
+    base_url: str
+
+
+def resolve_alias(
+    config: ModelsConfig,
+    alias: str,
+    data_class: DataClass,
+) -> RouteTarget:
+    alias_config = config.aliases.get(alias)
+    if alias_config is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "message": "The requested model does not exist.",
+                    "type": "invalid_request_error",
+                    "param": "model",
+                    "code": "model_not_found",
+                }
+            },
+        )
+
+    for candidate_name in alias_config.candidates:
+        provider = config.providers.get(candidate_name)
+        if (
+            provider is not None
+            and provider.enabled
+            and (
+                data_class != "private"
+                or (
+                    provider.provider == "ollama"
+                    and is_loopback_url(provider.base_url)
+                )
+            )
+            and data_class in provider.data_classes
+            and TIER_RANK[provider.tier] >= TIER_RANK[alias_config.min_tier]
+        ):
+            return RouteTarget(
+                provider=provider.provider,
+                model=provider.model,
+                base_url=provider.base_url,
+            )
+
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={
+            "error": {
+                "message": "No eligible provider is available for this model and data class.",
+                "type": "service_unavailable",
+                "param": "model",
+                "code": "model_unavailable",
+            }
+        },
+    )

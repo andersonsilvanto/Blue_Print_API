@@ -1,0 +1,23 @@
+aliases:
+  rapido:
+    min_tier: T2
+    candidates: []
+  raciocinio:
+    min_tier: T1
+    candidates: []
+  local:
+    min_tier: T3
+    candidates:
+      - ollama_local
+
+providers:
+  ollama_local:
+    provider: ollama
+    model: llama3.1:8b
+    base_url: http://127.0.0.1:11434
+    tier: T3
+    data_classes:
+      - public
+      - internal
+      - private
+    enabled: true
