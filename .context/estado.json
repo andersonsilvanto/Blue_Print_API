@@ -1,0 +1,15 @@
+{
+  "fase": "Fase 0",
+  "bloco_atual": "FASE0-BLOCO2",
+  "status": "concluido",
+  "proximo_passo": "Validar Ollama e iniciar o Bloco 3",
+  "ultimo_checkpoint": "9671b25",
+  "arquivos_permitidos": [
+    ".gitignore",
+    ".env.example",
+    ".clinerules/project-rules.md",
+    ".context/",
+    "orquestrador_ia/requirements-dev.lock"
+  ],
+  "duvidas": []
+}
