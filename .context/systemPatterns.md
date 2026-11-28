@@ -3,7 +3,7 @@
 - FastAPI como fachada HTTP.
 - LiteLLM SDK/adapter como integração com provedores.
 - Pydantic para contratos e validação.
-- SQLite para telemetria inicial.
+- SQLite em `data/telemetry.sqlite3` para telemetria operacional; esquema fechado sem prompts/respostas e fail closed quando indisponível.
 - YAML para configuração.
 - `.env` para credenciais.
 - Ollama para modelos locais.

@@ -24,7 +24,7 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 ### ADR-001 — Raiz oficial do projeto
 
 - Status: aprovada pelo responsável em 2026-11-21; substitui somente a decisão anterior sobre o caminho físico da raiz.
-- Raiz oficial: `D:\blueprint\Blue_Print_API`.
+- Raiz oficial: `E:\blueprint\Blue_Print_API` (confirmada pelo responsável em 2026-11-27; substitui o caminho anterior).
 - `C:\Users\anderson\Documents\Blue_Print_API` fica fora do projeto e não deve ser usada nem alterada.
 - O PDF oficial é `docs/Documento_Consolidado_Orquestradora_Multiagente_v3_1.pdf` nesta raiz.
 
@@ -75,4 +75,15 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 - O campo `content` de cada mensagem aceita uma string ou uma lista de partes no formato `{ "type": "text", "text": "..." }`.
 - Partes `text` são concatenadas em uma única string, preservando sua ordem, antes da chamada ao adaptador.
 - Parte de qualquer tipo diferente de `text`, lista vazia, parte sem `text` ou `text` que não seja string é rejeitada com HTTP 400 e erro OpenAI-compatible.
-- As demais regras do Bloco 5 permanecem inalteradas: autenticação, `X-Data-Class` ausente/inválido tratado como `private`, aliases, fail closed, HTTP 503 sem downgrade, rejeição de `stream=true` e ausência de prompts/respostas/chaves em logs.
+- As demais regras do Bloco 5 permanecem inalteradas: autenticação, `X-Data-Class` ausente/inválido tratado como `private`, aliases, fail closed, HTTP 503 sem downgrade e ausência de prompts/respostas/chaves em logs.
+
+### ADR-008 — Compatibilidade Cline para tools e streaming
+
+- Status: aprovada pelo responsável em 2026-11-27.
+- O endpoint `POST /v1/chat/completions` aceita `tools`, `tool_choice`, `reasoning_effort` (`low`, `medium`, `high`) e `stream_options.include_usage`.
+- Mensagens OpenAI-compatible preservam chamadas do assistente (`tool_calls`) e respostas (`role: tool`, `tool_call_id`, `name`). A API encaminha chamadas ao modelo, mas não executa ferramentas; o Cline continua responsável pela execução.
+- Chamadas com ferramentas usam o adaptador LiteLLM `ollama_chat` para o modelo local configurado; dados privados permanecem no Ollama de loopback. Não há fallback remoto.
+- `stream=true` usa Server-Sent Events OpenAI-compatible; `stream_options` só é aceito nesse modo e `include_usage` controla o chunk final de uso.
+- `reasoning_effort` é validado e encaminhado ao LiteLLM local.
+- Erros antes de iniciar a resposta mantêm o formato JSON OpenAI-compatible; falhas após o início do stream emitem erro SSE sanitizado. Nenhum prompt, resposta ou chave é registrado.
+- Esta ADR substitui a rejeição de streaming da ADR-005 apenas para as solicitações compatíveis descritas acima; as regras de privacidade, autenticação e roteamento da ADR-005 permanecem vigentes.

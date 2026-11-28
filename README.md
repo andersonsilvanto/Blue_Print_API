@@ -26,12 +26,16 @@ Blue_Print_API/
 │   ├── main.py              # Ponto de entrada FastAPI, endpoints de Chat e Health
 │   ├── models_config.py     # Esquemas Pydantic para validação de modelos e configuração
 │   ├── routing.py           # Lógica de resolução de aliases e seleção de provedores
-│   └── security.py          # Middleware e dependências de autenticação (Bearer Token)
+│   ├── security.py          # Middleware e dependências de autenticação (Bearer Token)
+│   └── telemetry/
+│       ├── __init__.py
+│       └── store.py         # SQLite allowlist para metadados operacionais
 ├── config/
 │   └── models.yaml          # Configuração YAML central de aliases e provedores de IA
 ├── tests/
 │   ├── test_chat.py         # Testes automatizados para endpoints de chat/completions
-│   └── test_health.py       # Testes automatizados para checagem de saúde e segurança
+│   ├── test_health.py       # Testes automatizados para checagem de saúde e segurança
+│   └── test_telemetry.py    # Testes de privacidade e persistência SQLite
 ├── docs/                    # Documentos técnicos e especificações do projeto
 ├── requirements-dev.lock    # Dependências fixadas do projeto (Lockfile)
 ├── .env.example             # Exemplo de variáveis de ambiente
@@ -67,15 +71,15 @@ Blue_Print_API/
    git clone https://github.com/andersonsilvanto/Blue_Print_API.git
    cd Blue_Print_API
    ```
-
 2. **Crie e ative um ambiente virtual**:
    ```bash
    python -m venv .venv
+   # No Windows (PowerShell):
+   .\.venv\Scripts\Activate.ps1
    # No Windows (Git Bash / MSYS):
    source .venv/Scripts/activate
    # No Linux / macOS:
    source .venv/bin/activate
-   ```
 
 3. **Instale as dependências**:
    ```bash
@@ -116,6 +120,24 @@ pytest
 ```
 
 ---
+
+## Privacidade e telemetria
+
+O gateway persiste metadados operacionais em `data/telemetry.sqlite3`: timestamp,
+provedor/modelo/alias, classe de dados, tipo de tarefa, latência, status, tentativas,
+código de erro e contagens de tokens quando informadas pelo provedor. Prompts, respostas,
+mensagens, ferramentas, cabeçalhos e credenciais não fazem parte do esquema e não são
+gravados.
+
+O registro inicial precisa ser gravado antes de chamar o provedor; se o SQLite estiver
+indisponível ou seu esquema não for reconhecido, a chamada falha explicitamente sem
+contatar o provedor. O arquivo fica dentro do projeto e é ignorado pelo Git. Não há
+expiração automática: para excluir os registros, pare o gateway e remova
+`data/telemetry.sqlite3`.
+
+Classe de dados ausente ou inválida é tratada como `private`. Dados privados só podem
+ser roteados a Ollama em endereço HTTP(S) loopback válido; sem candidato elegível, o
+gateway bloqueia a chamada sem fallback remoto.
 
 ## 🔌 Endpoints Principais da API
 

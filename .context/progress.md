@@ -11,6 +11,10 @@
 - Serviço Ollama confirmou disponibilidade pela API local.
 - Modelo `llama3.1:8b` concluiu uma geração local controlada.
 
-## Em andamento
+## Fases anteriores e validações
 
-- 2026-11-21 — FASE0-BLOCO6A-CONTENT-LISTA: `content` string ou lista de partes text implementado. Testes: 28 passaram; Ruff passou; `pip check` sem dependências quebradas. Reteste do Cline pendente; Bloco 6 ainda não concluído.
+- 2026-11-21 — FASE0-BLOCO6A-CONTENT-LISTA: `content` string ou lista de partes text implementado. Testes: 28 passaram; Ruff passou; `pip check` sem dependências quebradas. Reteste do Cline pendente.
+- 2026-11-27 — Python 3.15.2 x64 instalado, `.venv` recriado e dependências do lock instaladas. Modelo `llama3.1:8b` instalado e smoke test direto da API respondeu HTTP 200 (`GATEWAY_OK`).
+- 2026-11-28 — **Reteste real do Cline concluído com sucesso**: O gateway recebeu requisições reais do Cline e respondeu com `200 OK`. Ajustado o tratamento do `reasoning_effort` para ser omitido quando o provedor for o Ollama (`llama3.1:8b`). Testes (29) e linter Ruff aprovados.
+- 2026-11-28 — **FASE1-BLOCO7 concluído**: SQLite local com esquema allowlist e sem conteúdo; armazenamento falho bloqueia a chamada ao provedor; acesso private limitado a Ollama HTTP(S) loopback. Validação: pytest (39), Ruff e pip check aprovados.
+- 2026-11-28 — Retenção/exclusão automática ainda sem prazo aprovado; registros podem ser removidos manualmente apagando `data/telemetry.sqlite3` com o gateway parado.

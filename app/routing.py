@@ -8,12 +8,24 @@ from app.models_config import TIER_RANK, DataClass, ModelsConfig
 
 
 def is_loopback_url(url: str) -> bool:
-    hostname = urlparse(url).hostname
-    if hostname == "localhost":
-        return True
-    if hostname is None:
-        return False
     try:
+        parsed_url = urlparse(url)
+        if (
+            parsed_url.scheme not in {"http", "https"}
+            or parsed_url.username is not None
+            or parsed_url.password is not None
+            or parsed_url.path not in {"", "/"}
+            or parsed_url.query
+            or parsed_url.fragment
+        ):
+            return False
+        if parsed_url.port == 0:
+            return False
+        hostname = parsed_url.hostname
+        if hostname is None:
+            return False
+        if hostname.casefold() == "localhost":
+            return True
         return ip_address(hostname).is_loopback
     except ValueError:
         return False

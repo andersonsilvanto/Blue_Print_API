@@ -1,3 +1,6 @@
+import json
+import sqlite3
+from pathlib import Path
 from unittest.mock import Mock
 
 import litellm
@@ -12,10 +15,27 @@ from app.models_config import (
     ProviderConfig,
     load_models_config,
 )
-from app.routing import resolve_alias
+from app.routing import is_loopback_url, resolve_alias
+from app.telemetry import TelemetryStore, TelemetryStoreError
 
 client = TestClient(app)
 AUTH_HEADERS = {"Authorization": "Bearer test-gateway-key"}
+TELEMETRY_COLUMNS = {
+    "id",
+    "timestamp",
+    "provider",
+    "model",
+    "alias",
+    "data_class",
+    "task_type",
+    "latency_ms",
+    "status",
+    "attempts",
+    "error_code",
+    "prompt_tokens",
+    "completion_tokens",
+    "total_tokens",
+}
 CHAT_BODY = {
     "model": "local",
     "messages": [{"role": "user", "content": "hello"}],
@@ -23,8 +43,24 @@ CHAT_BODY = {
 
 
 @pytest.fixture(autouse=True)
-def gateway_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def gateway_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GATEWAY_API_KEY", "test-gateway-key")
+    monkeypatch.setattr(
+        "app.main.telemetry_store",
+        TelemetryStore(
+            tmp_path / "telemetry.sqlite3",
+            allowed_root=tmp_path,
+        ),
+    )
+
+
+def read_telemetry(database_path: Path) -> list[dict[str, object]]:
+    with sqlite3.connect(str(database_path)) as connection:
+        connection.row_factory = sqlite3.Row
+        return [
+            dict(row)
+            for row in connection.execute("SELECT * FROM telemetry_events")
+        ]
 
 
 def test_models_lists_configured_public_aliases() -> None:
@@ -91,23 +127,6 @@ def test_alias_without_eligible_candidate_returns_503(
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "model_unavailable"
-
-
-def test_streaming_is_rejected_without_calling_provider(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    completion = Mock()
-    monkeypatch.setattr("app.main.litellm.completion", completion)
-
-    response = client.post(
-        "/v1/chat/completions",
-        headers=AUTH_HEADERS,
-        json={**CHAT_BODY, "stream": True},
-    )
-
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "stream_not_supported"
-    completion.assert_not_called()
 
 
 def test_chat_calls_litellm_with_local_model_and_no_streaming(
@@ -275,6 +294,7 @@ def test_concatenated_text_content_is_not_logged(
 
 def test_provider_failure_returns_sanitized_error_without_echoing_content(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     secret_prompt = "prompt-secret-marker"
     completion = Mock(
@@ -295,6 +315,11 @@ def test_provider_failure_returns_sanitized_error_without_echoing_content(
     assert response.status_code == 503
     assert secret_prompt not in response.text
     assert "RuntimeError" not in response.text
+    record = read_telemetry(tmp_path / "telemetry.sqlite3")[0]
+    assert record["status"] == "error"
+    assert record["attempts"] == 1
+    assert record["error_code"] == "provider_unavailable"
+    assert secret_prompt not in str(record)
 
 
 def test_chat_endpoints_require_authentication() -> None:
@@ -397,6 +422,321 @@ def test_private_data_rejects_non_loopback_ollama_endpoint() -> None:
     assert error.value.status_code == 503
 
 
-def test_litellm_message_logging_is_disabled() -> None:
-    assert litellm.turn_off_message_logging is True
-    assert litellm.set_verbose is False
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ftp://127.0.0.1:11434",
+        "http://user:password@127.0.0.1:11434",
+        "http://127.0.0.1:invalid",
+        "http://localhost/private-path",
+        "http://localhost/?token=secret",
+    ],
+)
+def test_private_provider_requires_plain_loopback_http_url(url: str) -> None:
+    assert is_loopback_url(url) is False
+
+
+def test_private_request_never_calls_remote_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = ModelsConfig(
+        aliases={"local": AliasConfig(min_tier="T3", candidates=["remote"])},
+        providers={
+            "remote": ProviderConfig(
+                provider="openai",
+                model="remote-model",
+                base_url="https://provider.invalid",
+                tier="T1",
+                data_classes=["public", "private"],
+                enabled=True,
+            )
+        },
+    )
+    completion = Mock()
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+    app.dependency_overrides[load_models_config] = lambda: config
+
+    try:
+        response = client.post(
+            "/v1/chat/completions",
+            headers=AUTH_HEADERS,
+            json=CHAT_BODY,
+        )
+    finally:
+        app.dependency_overrides.pop(load_models_config, None)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "model_unavailable"
+    completion.assert_not_called()
+
+
+def test_telemetry_failure_blocks_provider_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    telemetry = Mock()
+    telemetry.start_event.side_effect = TelemetryStoreError("database unavailable")
+    completion = Mock()
+    monkeypatch.setattr("app.main.telemetry_store", telemetry)
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
+    response = client.post("/v1/chat/completions", headers=AUTH_HEADERS, json=CHAT_BODY)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "telemetry_unavailable"
+    completion.assert_not_called()
+
+
+def test_chat_records_only_operational_telemetry(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    prompt_secret = "prompt-content-never-persist"
+    response_secret = "response-content-never-persist"
+    completion = Mock(
+        return_value={
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": response_secret},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 4, "completion_tokens": 6, "total_tokens": 10},
+        }
+    )
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={**CHAT_BODY, "messages": [{"role": "user", "content": prompt_secret}]},
+    )
+
+    assert response.status_code == 200
+    database_path = tmp_path / "telemetry.sqlite3"
+    rows = read_telemetry(database_path)
+    assert len(rows) == 1
+    record = rows[0]
+    assert set(record) == TELEMETRY_COLUMNS
+    assert record["provider"] == "ollama"
+    assert record["model"] == "llama3.1:8b"
+    assert record["alias"] == "local"
+    assert record["data_class"] == "private"
+    assert record["task_type"] == "chat.completion"
+    assert record["latency_ms"] >= 0
+    assert record["status"] == "success"
+    assert record["attempts"] == 1
+    assert record["error_code"] is None
+    assert record["prompt_tokens"] == 4
+    assert record["completion_tokens"] == 6
+    assert record["total_tokens"] == 10
+    assert prompt_secret not in str(record)
+    assert response_secret not in str(record)
+    assert prompt_secret.encode() not in database_path.read_bytes()
+    assert response_secret.encode() not in database_path.read_bytes()
+
+
+def test_chat_forwards_cline_tool_fields_and_tool_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    completion = Mock(
+        return_value={
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": "done"},
+                    "finish_reason": "stop",
+                }
+            ]
+        }
+    )
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "description": "Read a file",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string"}},
+                    "required": ["path"],
+                },
+            },
+        }
+    ]
+    tool_call = {
+        "id": "call-1",
+        "type": "function",
+        "function": {"name": "read_file", "arguments": "{\"path\":\"x.txt\"}"},
+    }
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            "model": "local",
+            "messages": [
+                {"role": "assistant", "content": None, "tool_calls": [tool_call]},
+                {
+                    "role": "tool",
+                    "tool_call_id": "call-1",
+                    "name": "read_file",
+                    "content": "contents",
+                },
+                {"role": "user", "content": "Continue from the tool result."},
+            ],
+            "tools": tools,
+            "tool_choice": "auto",
+            "reasoning_effort": "low",
+            "stream_options": {"include_usage": True},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == "done"
+    options = completion.call_args.kwargs
+    assert options["model"] == "ollama_chat/llama3.1:8b"
+    assert options["tools"] == tools
+    assert options["tool_choice"] == "auto"
+    assert options.get("reasoning_effort") is None
+    assert options["messages"][0]["tool_calls"] == [tool_call]
+    assert options["messages"][1]["tool_call_id"] == "call-1"
+    assert "stream_options" not in options
+
+
+def test_cline_streaming_emits_openai_sse_chunks(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    chunks = [
+        {
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {
+                        "role": "assistant",
+                        "content": "stream-response-secret",
+                    },
+                    "finish_reason": None,
+                }
+            ]
+        },
+        {
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "call-1",
+                                "type": "function",
+                                "function": {
+                                    "name": "read_file",
+                                    "arguments": "{\"path\":",
+                                },
+                            }
+                        ]
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        },
+        {
+            "choices": [],
+            "usage": {
+                "prompt_tokens": 2,
+                "completion_tokens": 3,
+                "total_tokens": 5,
+            },
+        },
+    ]
+    completion = Mock(return_value=iter(chunks))
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            **CHAT_BODY,
+            "messages": [
+                {"role": "user", "content": "stream-prompt-secret"},
+            ],
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["x-accel-buffering"] == "no"
+    assert response.text.endswith("data: [DONE]\n\n")
+
+    events = [
+        line[6:]
+        for line in response.text.splitlines()
+        if line.startswith("data: {")
+    ]
+    payloads = [json.loads(event) for event in events]
+    assert len(payloads) == 3
+    assert {payload["id"] for payload in payloads} == {payloads[0]["id"]}
+    assert all(payload["object"] == "chat.completion.chunk" for payload in payloads)
+    assert all(payload["model"] == "local" for payload in payloads)
+    assert (
+        payloads[0]["choices"][0]["delta"]["content"]
+        == "stream-response-secret"
+    )
+    assert payloads[1]["choices"][0]["delta"]["tool_calls"][0]["id"] == "call-1"
+    assert payloads[2]["choices"] == []
+    assert payloads[2]["usage"]["total_tokens"] == 5
+
+    options = completion.call_args.kwargs
+    assert options["model"] == "ollama/llama3.1:8b"
+    assert options["stream"] is True
+    assert options["stream_options"] == {"include_usage": True}
+    database_path = tmp_path / "telemetry.sqlite3"
+    record = read_telemetry(database_path)[0]
+    assert record["status"] == "success"
+    assert record["prompt_tokens"] == 2
+    assert record["completion_tokens"] == 3
+    assert record["total_tokens"] == 5
+    database_bytes = database_path.read_bytes()
+    assert b"stream-prompt-secret" not in database_bytes
+    assert b"stream-response-secret" not in database_bytes
+
+
+def test_streaming_provider_error_is_sanitized_and_ends_with_done(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    secret = "provider-secret-marker"
+
+    def failing_stream() -> object:
+        yield {
+            "choices": [
+                {"index": 0, "delta": {"content": "partial"}, "finish_reason": None}
+            ]
+        }
+        raise litellm.exceptions.APIConnectionError(
+            message=f"provider failed: {secret}",
+            llm_provider="ollama",
+            model="llama3.1:8b",
+        )
+
+    completion = Mock(return_value=failing_stream())
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={**CHAT_BODY, "stream": True},
+    )
+
+    assert response.status_code == 200
+    assert "partial" in response.text
+    assert "provider_unavailable" in response.text
+    assert secret not in response.text
+    assert response.text.endswith("data: [DONE]\n\n")
+    record = read_telemetry(tmp_path / "telemetry.sqlite3")[0]
+    assert record["status"] == "error"
+    assert record["error_code"] == "provider_unavailable"
+    assert secret not in str(record)

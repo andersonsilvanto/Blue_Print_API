@@ -1,27 +1,32 @@
 {
   "fase": "Fase 1",
-  "bloco_atual": "FASE0-BLOCO6A-CONTENT-LISTA",
-  "status": "implementado_aguardando_reteste_cline",
-  "proximo_passo": "Retestar Cline pelo gateway e registrar o resultado; não avançar para streaming ou Bloco 7",
-  "raiz_oficial": "D:\\blueprint\\Blue_Print_API",
+  "bloco_atual": "FASE1-BLOCO7",
+  "status": "bloco7_implementado_validado",
+  "proximo_passo": "Definir prazo aprovado para retencao e exclusao automatica da telemetria",
+  "raiz_oficial": "E:\\blueprint\\Blue_Print_API",
   "python": "3.15.2",
   "venv": ".venv",
   "commit": null,
   "criterios": [
-    "content string continua funcionando",
-    "Uma ou várias partes text são aceitas e concatenadas em ordem",
-    "Parte não-texto, lista vazia, parte sem texto ou texto não-string retorna HTTP 400 OpenAI-compatible",
-    "Texto concatenado não aparece em logs",
-    "stream=true continua retornando stream_not_supported sem chamar o adaptador",
-    "Testes existentes de autenticação, model_not_found, 503 e X-Data-Class continuam passando",
-    "pytest, ruff e pip check passam",
-    "Bloco 6 não é concluído até resposta validada pelo Cline"
+    "SQLite grava timestamp, provider, model, alias, data_class, tipo de tarefa, latencia, status, tentativas e codigo de erro",
+    "Contagens de tokens sao registradas apenas quando fornecidas pelo provedor",
+    "Esquema SQLite nao contem campos de prompt ou resposta e rejeita tabelas/objetos inesperados",
+    "Falha ao iniciar telemetria bloqueia a chamada ao provedor com erro explicito",
+    "Dados privados so podem usar Ollama com URL HTTP(S) loopback valida; sem fallback remoto",
+    "Classe de dados ausente ou invalida e tratada como private",
+    "pytest, ruff check e pip check passam",
+    "Prompts e respostas nao aparecem no banco nem em logs"
   ],
   "arquivos_alterados": [
     "app/main.py",
+    "app/routing.py",
+    "app/telemetry/__init__.py",
+    "app/telemetry/store.py",
     "tests/test_chat.py",
-    ".context/DECISOES.md",
+    "tests/test_telemetry.py",
+    "README.md",
     ".context/DUVIDAS.md",
+    ".context/systemPatterns.md",
     ".context/estado.json",
     ".context/HANDOFF.md",
     ".context/progress.md",
@@ -29,23 +34,34 @@
   ],
   "arquivos_permitidos": [
     "app/main.py",
+    "app/routing.py",
+    "app/telemetry/__init__.py",
+    "app/telemetry/store.py",
     "tests/test_chat.py",
-    ".context/DECISOES.md",
+    "tests/test_telemetry.py",
+    "README.md",
     ".context/DUVIDAS.md",
+    ".context/systemPatterns.md",
     ".context/estado.json",
     ".context/HANDOFF.md",
     ".context/progress.md",
     ".context/activeContext.md"
   ],
   "duvidas": [
-    "Suporte oficial das dependências ao Python 3.15.2 não confirmado",
-    "Reteste end-to-end do Cline ainda pendente",
-    "Streaming, campos extras e versão do Documento Principal pendentes de decisão"
+    "Suporte oficial das dependencias ao Python 3.15.2 nao confirmado",
+    "Prazo de retencao e exclusao automatica da telemetria aguarda aprovacao",
+    "Verificar se as alteracoes acumuladas exigem Documento Principal v3.2"
   ],
   "evidencias": {
-    "pytest": "28 passed",
+    "pytest": "39 passed",
     "ruff": "All checks passed",
     "pip_check": "No broken requirements found",
-    "cline_retest": "pending"
+    "python_runtime": "Python 3.15.2 x64 installed at C:\\Python315; project .venv recreated",
+    "current_validation": "39 passed; ruff check . passed; pip check clean",
+    "ollama_local": "llama3.1:8b installed (4.9 GB), local generation returned OLLAMA_OK",
+    "cline_retest": "HTTP 200 confirmed in Uvicorn on 2026-11-28",
+    "telemetry_database": "data/telemetry.sqlite3; fixed allowlist schema; ignored by Git",
+    "telemetry_privacy": "No prompt/response fields; initialization failure blocks provider call",
+    "private_routing": "Only Ollama at valid HTTP(S) loopback; unavailable/ineligible routes fail closed"
   }
 }
