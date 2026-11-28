@@ -1,0 +1,153 @@
+# Blue Print API
+
+Uma API Gateway de roteamento inteligente e orquestração de múltiplos provedores de inteligência artificial construída com **FastAPI**, **Pydantic v2** e **LiteLLM**. O projeto gerencia o despacho dinâmico de requisições de chat e completions para diferentes provedores com base em níveis de serviço (*tiers*), classificação de dados (*data classes*) e aliasing flexível.
+
+---
+
+## 📋 Visão Geral
+
+O **Blue Print API** atua como um gateway corporativo unificado para LLMs (Large Language Models), oferecendo:
+- **Roteamento Inteligente por Alias**: Mapeamento abstrato de modelos (`rapido`, `raciocinio`, `local`) resolvidos dinamicamente para o backend mais adequado.
+- **Segurança e Camada de Acesso**: Autenticação robusta via Bearer Token (`GATEWAY_API_KEY`) validada por comparação segura de *hashes* (`secrets.compare_digest`).
+- **Classificação de Dados (*Data Classes*)**: Suporte a dados `public`, `internal` e `private`, aplicando restrições rígidas (ex: dados privados são restritos exclusivamente a provedores locais em loopback como Ollama).
+- **Resiliência e Fallback por Tiers**: Classificação de provedores por níveis de confiabilidade e desempenho (`T1`, `T2`, `T3`).
+- **Suporte a Streaming e Ferramentas**: Compatibilidade com padrão OpenAI para chat completions, streaming SSE (*Server-Sent Events*) e tool calling / function calling.
+
+---
+
+## 🏗️ Arquitetura e Estrutura de Pastas
+
+O projeto segue uma arquitetura modular em Python, separando regras de roteamento, validação de esquemas, configuração e segurança:
+
+```text
+Blue_Print_API/
+├── app/
+│   ├── __init__.py          # Pacote principal da aplicação
+│   ├── main.py              # Ponto de entrada FastAPI, endpoints de Chat e Health
+│   ├── models_config.py     # Esquemas Pydantic para validação de modelos e configuração
+│   ├── routing.py           # Lógica de resolução de aliases e seleção de provedores
+│   └── security.py          # Middleware e dependências de autenticação (Bearer Token)
+├── config/
+│   └── models.yaml          # Configuração YAML central de aliases e provedores de IA
+├── tests/
+│   ├── test_chat.py         # Testes automatizados para endpoints de chat/completions
+│   └── test_health.py       # Testes automatizados para checagem de saúde e segurança
+├── docs/                    # Documentos técnicos e especificações do projeto
+├── requirements-dev.lock    # Dependências fixadas do projeto (Lockfile)
+├── .env.example             # Exemplo de variáveis de ambiente
+└── README.md                # Documentação oficial do projeto
+```
+
+---
+
+## 🚀 Tecnologias Utilizadas
+
+- **Python 3.10+** (Testado em ambiente Python 3.15)
+- **FastAPI**: Framework web assíncrono de alta performance para construção de APIs.
+- **Pydantic v2**: Validação rigorosa de dados e gerenciamento de configurações tipadas.
+- **LiteLLM**: Camada de abstração e unificação para chamadas a dezenas de provedores de LLM.
+- **Uvicorn**: Servidor ASGI de produção.
+- **Pytest**: Suite de testes automatizados com cobertura via `TestClient`.
+- **PyYAML**: Leitura e validação de configurações estruturadas.
+
+---
+
+## ⚙️ Pré-requisitos
+
+- **Python 3.10 ou superior** instalado no sistema.
+- **Gerenciador de ambiente virtual** (`venv`).
+- Provedor de LLM configurado (ex: Ollama rodando localmente em `http://127.0.0.1:11434` para o modelo `llama3.1:8b`).
+
+---
+
+## 🛠️ Instalação e Configuração Local
+
+1. **Clone o repositório**:
+   ```bash
+   git clone https://github.com/andersonsilvanto/Blue_Print_API.git
+   cd Blue_Print_API
+   ```
+
+2. **Crie e ative um ambiente virtual**:
+   ```bash
+   python -m venv .venv
+   # No Windows (Git Bash / MSYS):
+   source .venv/Scripts/activate
+   # No Linux / macOS:
+   source .venv/bin/activate
+   ```
+
+3. **Instale as dependências**:
+   ```bash
+   pip install -r requirements-dev.lock
+   ```
+
+4. **Configure as variáveis de ambiente**:
+   Copie o arquivo de exemplo `.env.example` para `.env` e ajuste os valores:
+   ```bash
+   cp .env.example .env
+   ```
+   Exemplo de conteúdo para o `.env`:
+   ```env
+   GATEWAY_API_KEY=sua-chave-secreta-aqui
+   ```
+
+5. **Ajuste o arquivo de configuração de modelos (`config/models.yaml`)**:
+   Garanta que os provedores desejados estejam habilitados e mapeados nos aliases correspondentes.
+
+---
+
+## 🏃 Executando a Aplicação
+
+Para iniciar o servidor de desenvolvimento localmente com Uvicorn:
+
+```bash
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+---
+
+## 🧪 Executando os Testes
+
+O projeto conta com uma suíte completa de testes unitários e de integração utilizando `pytest`:
+
+```bash
+pytest
+```
+
+---
+
+## 🔌 Endpoints Principais da API
+
+Todas as rotas protegidas exigem o cabeçalho de autorização HTTP Bearer:
+`Authorization: Bearer <GATEWAY_API_KEY>`
+
+### 1. Health Check
+- **Rota**: `GET /health`
+- **Descrição**: Verifica a saúde do serviço e valida a integridade das credenciais do gateway.
+- **Exemplo de Resposta (`200 OK`)**:
+  ```json
+  {
+    "status": "ok"
+  }
+  ```
+
+### 2. Chat Completions (Em Breve / Roteamento Ativo)
+- **Rota**: `POST /v1/chat/completions` (conforme especificação LiteLLM/OpenAI integrada em `app/main.py`)
+- **Descrição**: Encaminha requisições de chat para o provedor adequado com base no alias de modelo solicitado (`model`), classe de dados (`data_class`) e nível de serviço exigido.
+
+---
+
+## 💡 Exemplos de Uso
+
+### Verificando a Saúde da API com cURL
+```bash
+curl -X GET "http://127.0.0.1:8000/health" \
+     -H "Authorization: Bearer sua-chave-secreta-aqui"
+```
+
+---
+
+## 👥 Autor
+
+Desenvolvido por [Anderson Silva](https://github.com/andersonsilvanto).
