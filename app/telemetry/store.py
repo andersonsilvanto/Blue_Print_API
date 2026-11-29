@@ -1,7 +1,7 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -16,6 +16,7 @@ TelemetryErrorCode = Literal[
 ]
 
 _TABLE_NAME = "telemetry_events"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _EXPECTED_COLUMNS = (
     "id",
     "timestamp",
@@ -147,6 +148,18 @@ class TelemetryStore:
             if cursor.rowcount != 1:
                 raise TelemetryStoreError("Telemetry event could not be finalized.")
 
+    def purge_expired_telemetry(self, retention_days: int) -> int:
+        if type(retention_days) is not int or retention_days <= 0:
+            raise ValueError("retention_days must be a positive integer.")
+
+        cutoff = datetime.now(UTC) - timedelta(days=retention_days)
+        with self._database() as connection:
+            cursor = connection.execute(
+                "DELETE FROM telemetry_events WHERE timestamp < ?",
+                (cutoff.isoformat(),),
+            )
+            return cursor.rowcount
+
     @contextmanager
     def _database(self) -> Iterator[sqlite3.Connection]:
         connection: sqlite3.Connection | None = None
@@ -226,3 +239,11 @@ class TelemetryStore:
         ).fetchall()
         if [(row[0], row[1]) for row in objects] != [("table", _TABLE_NAME)]:
             raise TelemetryStoreError("Telemetry database schema is not trusted.")
+
+
+def purge_expired_telemetry(retention_days: int) -> int:
+    store = TelemetryStore(
+        PROJECT_ROOT / "data" / "telemetry.sqlite3",
+        allowed_root=PROJECT_ROOT,
+    )
+    return store.purge_expired_telemetry(retention_days)

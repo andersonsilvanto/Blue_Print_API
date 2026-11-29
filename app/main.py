@@ -1,5 +1,8 @@
+import asyncio
 import json
-from collections.abc import Iterable, Iterator
+import logging
+from collections.abc import AsyncIterator, Iterable, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter, time
 from typing import Annotated, Any, Literal
@@ -19,13 +22,23 @@ from pydantic import (
     model_validator,
 )
 
-from app.models_config import DataClass, ModelsConfig, load_models_config
+from app.models_config import (
+    DataClass,
+    ModelsConfig,
+    get_telemetry_retention_days,
+    load_models_config,
+)
 from app.routing import resolve_alias
 from app.security import require_gateway_key
 from app.telemetry import TelemetryStore, TelemetryStoreError
-from app.telemetry.store import TelemetryErrorCode, TelemetryResult
+from app.telemetry.store import (
+    TelemetryErrorCode,
+    TelemetryResult,
+    purge_expired_telemetry,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+logger = logging.getLogger(__name__)
 telemetry_store = TelemetryStore(
     PROJECT_ROOT / "data" / "telemetry.sqlite3",
     allowed_root=PROJECT_ROOT,
@@ -35,11 +48,32 @@ litellm.turn_off_message_logging = True
 litellm.set_verbose = False
 ModelsConfigDependency = Annotated[ModelsConfig, Depends(load_models_config)]
 
+
+async def _purge_expired_telemetry_on_startup() -> None:
+    try:
+        retention_days = get_telemetry_retention_days()
+        await asyncio.to_thread(purge_expired_telemetry, retention_days)
+    except Exception:
+        logger.warning(
+            "Telemetry retention cleanup failed during startup.",
+            exc_info=True,
+        )
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    application.state.telemetry_purge_task = asyncio.create_task(
+        _purge_expired_telemetry_on_startup()
+    )
+    yield
+
+
 app = FastAPI(
     dependencies=[Depends(require_gateway_key)],
     docs_url=None,
     openapi_url=None,
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 

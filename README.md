@@ -94,7 +94,9 @@ Blue_Print_API/
    Exemplo de conteúdo para o `.env`:
    ```env
    GATEWAY_API_KEY=sua-chave-secreta-aqui
+   TELEMETRY_RETENTION_DAYS=30
    ```
+   A telemetria é removida automaticamente na inicialização quando ultrapassa o prazo configurado (30 dias por padrão).
 
 5. **Ajuste o arquivo de configuração de modelos (`config/models.yaml`)**:
    Garanta que os provedores desejados estejam habilitados e mapeados nos aliases correspondentes.

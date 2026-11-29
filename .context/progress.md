@@ -17,4 +17,4 @@
 - 2026-11-27 — Python 3.15.2 x64 instalado, `.venv` recriado e dependências do lock instaladas. Modelo `llama3.1:8b` instalado e smoke test direto da API respondeu HTTP 200 (`GATEWAY_OK`).
 - 2026-11-28 — **Reteste real do Cline concluído com sucesso**: O gateway recebeu requisições reais do Cline e respondeu com `200 OK`. Ajustado o tratamento do `reasoning_effort` para ser omitido quando o provedor for o Ollama (`llama3.1:8b`). Testes (29) e linter Ruff aprovados.
 - 2026-11-28 — **FASE1-BLOCO7 concluído**: SQLite local com esquema allowlist e sem conteúdo; armazenamento falho bloqueia a chamada ao provedor; acesso private limitado a Ollama HTTP(S) loopback. Validação: pytest (39), Ruff e pip check aprovados.
-- 2026-11-28 — Retenção/exclusão automática ainda sem prazo aprovado; registros podem ser removidos manualmente apagando `data/telemetry.sqlite3` com o gateway parado.
+- 2026-11-29 — **FASE1-BLOCO8 concluído**: retenção configurável com padrão de 30 dias e limpeza do SQLite em tarefa de fundo durante a inicialização; erros de limpeza geram aviso sem impedir a API. Testes (41), Ruff, pip check e smoke test `/health` aprovados.

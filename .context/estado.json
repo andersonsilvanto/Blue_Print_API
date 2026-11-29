@@ -1,8 +1,8 @@
 {
   "fase": "Fase 1",
-  "bloco_atual": "FASE1-BLOCO7",
-  "status": "bloco7_implementado_validado",
-  "proximo_passo": "Definir prazo aprovado para retencao e exclusao automatica da telemetria",
+  "bloco_atual": "FASE1-BLOCO8",
+  "status": "bloco8_implementado_validado",
+  "proximo_passo": "Definir escopo do proximo bloco da Fase 1",
   "raiz_oficial": "E:\\blueprint\\Blue_Print_API",
   "python": "3.15.2",
   "venv": ".venv",
@@ -14,16 +14,19 @@
     "Falha ao iniciar telemetria bloqueia a chamada ao provedor com erro explicito",
     "Dados privados so podem usar Ollama com URL HTTP(S) loopback valida; sem fallback remoto",
     "Classe de dados ausente ou invalida e tratada como private",
+    "Retencao de telemetria configuravel por TELEMETRY_RETENTION_DAYS (padrao: 30 dias) com limpeza automatica na inicializacao",
     "pytest, ruff check e pip check passam",
     "Prompts e respostas nao aparecem no banco nem em logs"
   ],
   "arquivos_alterados": [
     "app/main.py",
+    "app/models_config.py",
     "app/routing.py",
     "app/telemetry/__init__.py",
     "app/telemetry/store.py",
     "tests/test_chat.py",
     "tests/test_telemetry.py",
+    ".env.example",
     "README.md",
     ".context/DUVIDAS.md",
     ".context/systemPatterns.md",
@@ -34,11 +37,13 @@
   ],
   "arquivos_permitidos": [
     "app/main.py",
+    "app/models_config.py",
     "app/routing.py",
     "app/telemetry/__init__.py",
     "app/telemetry/store.py",
     "tests/test_chat.py",
     "tests/test_telemetry.py",
+    ".env.example",
     "README.md",
     ".context/DUVIDAS.md",
     ".context/systemPatterns.md",
@@ -49,18 +54,17 @@
   ],
   "duvidas": [
     "Suporte oficial das dependencias ao Python 3.15.2 nao confirmado",
-    "Prazo de retencao e exclusao automatica da telemetria aguarda aprovacao",
     "Verificar se as alteracoes acumuladas exigem Documento Principal v3.2"
   ],
   "evidencias": {
-    "pytest": "39 passed",
+    "pytest": "41 passed",
     "ruff": "All checks passed",
     "pip_check": "No broken requirements found",
     "python_runtime": "Python 3.15.2 x64 installed at C:\\Python315; project .venv recreated",
-    "current_validation": "39 passed; ruff check . passed; pip check clean",
+    "current_validation": "41 passed; ruff check . passed; pip check clean; /health smoke test returned HTTP 200",
     "ollama_local": "llama3.1:8b installed (4.9 GB), local generation returned OLLAMA_OK",
     "cline_retest": "HTTP 200 confirmed in Uvicorn on 2026-11-28",
-    "telemetry_database": "data/telemetry.sqlite3; fixed allowlist schema; ignored by Git",
+    "telemetry_database": "data/telemetry.sqlite3; fixed allowlist schema; ignored by Git; expired records purged at startup using TELEMETRY_RETENTION_DAYS (default 30)",
     "telemetry_privacy": "No prompt/response fields; initialization failure blocks provider call",
     "private_routing": "Only Ollama at valid HTTP(S) loopback; unavailable/ineligible routes fail closed"
   }

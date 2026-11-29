@@ -1,9 +1,12 @@
 import sqlite3
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from app.telemetry import TelemetryStore, TelemetryStoreError
+from app.telemetry import store as telemetry_store_module
+from app.telemetry.store import purge_expired_telemetry
 
 
 def test_telemetry_rejects_database_outside_allowed_root(tmp_path: Path) -> None:
@@ -30,3 +33,54 @@ def test_telemetry_fails_closed_on_unrecognized_schema(tmp_path: Path) -> None:
             alias="local",
             data_class="private",
         )
+
+
+def seed_telemetry_event(database_path: Path, timestamp: datetime) -> None:
+    store = TelemetryStore(database_path, allowed_root=database_path.parent)
+    store.start_event(
+        provider="ollama",
+        model="llama3.1:8b",
+        alias="local",
+        data_class="private",
+    )
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE telemetry_events SET timestamp = ?",
+            (timestamp.isoformat(),),
+        )
+
+
+def test_purge_expired_telemetry_deletes_old_records(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_path = tmp_path / "data" / "telemetry.sqlite3"
+    seed_telemetry_event(database_path, datetime.now(UTC) - timedelta(days=31))
+    monkeypatch.setattr(telemetry_store_module, "PROJECT_ROOT", tmp_path)
+
+    deleted = purge_expired_telemetry(retention_days=30)
+
+    assert deleted == 1
+    with sqlite3.connect(database_path) as connection:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM telemetry_events"
+        ).fetchone()[0]
+        assert count == 0
+
+
+def test_purge_expired_telemetry_preserves_recent_records(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_path = tmp_path / "data" / "telemetry.sqlite3"
+    seed_telemetry_event(database_path, datetime.now(UTC) - timedelta(days=29))
+    monkeypatch.setattr(telemetry_store_module, "PROJECT_ROOT", tmp_path)
+
+    deleted = purge_expired_telemetry(retention_days=30)
+
+    assert deleted == 0
+    with sqlite3.connect(database_path) as connection:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM telemetry_events"
+        ).fetchone()[0]
+        assert count == 1
