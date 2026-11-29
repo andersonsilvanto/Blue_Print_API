@@ -24,3 +24,22 @@
 
 - 2026-11-29 — **FASE2-BLOCO1 concluído**: tentativas limitadas (padrão 3), Retry-After para HTTP 429, backoff exponencial com jitter para erros transitórios, cooldown em memória e fallback restrito aos candidatos que atendem classe de dados e tier mínimo. Adicionado `GET /health/providers` protegido, sem URLs ou credenciais, e configuração `pythonpath = ["."]` do pytest. Validação final: 51 testes passaram; Ruff passou; `pip check` sem dependências quebradas.
 - 2026-11-29 — **FASE2-BLOCO2 concluído**: cotas RPM/RPD contadas por provedor/modelo em janelas UTC, reserva atômica por tentativa, limites máximos de tokens por requisição e fallback apenas entre candidatos elegíveis. `/health/providers` expõe uso, limite, saldo, última validação e aprovação de política sem segredos. Criado avaliador CLI de conectividade/autenticação, contrato JSON e geração sintética de código sem execução e sem aprovação automática. Validação: 60 testes passaram; Ruff passou; `pip check` sem dependências quebradas; `python -m app.evaluator --help` confirmado.
+
+## FASE 3 — BLOCO 1
+
+- Implementados contratos Pydantic v2 para `TaskSpec`, `ProjectSpec`, `FunctionSpec`, `TransitionEvent`, `RunState` e diagnósticos de validação, com coleções mutáveis usando `Field(default_factory=...)`.
+- Implementada `PipelineSupervisor` com transições permitidas, evidência obrigatória, contagem persistente de tentativas e gravação atômica em `.context/runs/<run_id>.json`. O estado contém somente identificadores e metadados; objetivo, prompt e resposta do modelo não são persistidos.
+- Implementado Gate 1 com validação estruturada de `ProjectSpec`, diagnóstico sem conteúdo da resposta, retry limitado por `TaskSpec.max_attempts`, pausa para aprovação humana quando há `open_questions` e bloqueio de caminhos fora de `allowed_files`.
+- Extraída a seleção e invocação comum do Gateway para `app/gateway.py`; o endpoint de chat e Gate 1 compartilham a seleção de provedores elegíveis, política de tier/classe, cooldown, cotas e retentativas. O tier solicitado pela tarefa não pode reduzir o mínimo do alias.
+- Dados `private` continuam restritos a Ollama loopback e falham sem invocar adaptadores remotos.
+- Validação final: 68 testes passaram; `ruff check .` passou; `pip check` sem dependências quebradas.
+
+## FASE 3 — BLOCO 2
+
+- Implementados `FileChangeProposal`, `CodeProposal`, `PipelineRunRequest` e `PipelineRunResponse` em Pydantic v2, com defaults de coleções via `Field(default_factory=...)`.
+- Implementado Gate 2 com roteamento resiliente compartilhado com o Gateway e seleção sujeita a tier mínimo, classe de dados, cooldown e cotas.
+- O Gate 2 normaliza caminhos e rejeita path traversal, caminhos fora do workspace/allowlist, alterações duplicadas e ações incompatíveis com o estado do arquivo. Propostas fora do escopo são rejeitadas pela Supervisora sem escrita em disco.
+- O fluxo Gate 1 → Gate 2 persiste transições e tentativas sem gravar prompt, resposta ou código bruto. O Gate 2 produz diffs unificados em dry-run e registra o SHA-256 do diff como evidência; não cria/sobrescreve arquivos nem executa código ou testes. A execução aguarda revisão humana.
+- Adicionado `POST /pipeline/run`, protegido pelo Bearer Token do gateway, e documentado o contrato e as regras de dry-run no README.
+- Validação final: 74 testes passaram; `ruff check .` passou; `pip check` sem dependências quebradas.
+- Próximo passo: FASE 3 — BLOCO 3 (Gate 3 — QA e segurança), com execução em isolamento e evidências verificáveis.

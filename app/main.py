@@ -22,6 +22,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.gateway import invoke_gateway_candidates, prepare_gateway_candidates
 from app.models_config import (
     DataClass,
     ModelsConfig,
@@ -29,15 +30,16 @@ from app.models_config import (
     get_telemetry_retention_days,
     load_models_config,
 )
+from app.pipeline.contracts import PipelineRunRequest, PipelineRunResponse
+from app.pipeline.supervisor import PipelineSupervisor
 from app.quota import ProviderQuotaManager, QuotaExceededError
 from app.resilience import (
     NoAvailableProviderError,
     ProviderHealthRegistry,
     ResilienceSettings,
-    invoke_with_resilience,
     sanitized_provider_error_code,
 )
-from app.routing import ProviderCandidate, eligible_candidates
+from app.routing import ProviderCandidate
 from app.security import require_gateway_key
 from app.telemetry import TelemetryStore, TelemetryStoreError
 from app.telemetry.store import (
@@ -338,6 +340,30 @@ def list_models(config: ModelsConfigDependency) -> dict[str, Any]:
     }
 
 
+def get_pipeline_supervisor() -> PipelineSupervisor:
+    return PipelineSupervisor()
+
+
+@app.post("/pipeline/run", response_model=PipelineRunResponse)
+def run_initial_pipeline(
+    body: PipelineRunRequest,
+    config: ModelsConfigDependency,
+    supervisor: Annotated[
+        PipelineSupervisor,
+        Depends(get_pipeline_supervisor),
+    ],
+) -> PipelineRunResponse:
+    return supervisor.run_initial_pipeline(
+        body.task_spec,
+        config,
+        provider_health_registry,
+        provider_quota_manager,
+        gate1_alias=body.gate1_alias,
+        gate2_alias=body.gate2_alias,
+        workspace_root=PROJECT_ROOT,
+    )
+
+
 def _usage_token_counts(usage: object) -> dict[str, int]:
     if not isinstance(usage, dict):
         return {}
@@ -563,13 +589,16 @@ def create_chat_completion(
         else "private"
     )
 
-    candidates = eligible_candidates(config, body.model, data_class)
-    healthy_candidates = [
-        candidate
-        for candidate in candidates
-        if provider_health_registry.can_attempt(candidate.name)
-    ]
-    if not healthy_candidates:
+    try:
+        available_candidates = prepare_gateway_candidates(
+            config,
+            body.model,
+            data_class,
+            provider_health_registry,
+            provider_quota_manager,
+            max_tokens=body.max_tokens,
+        )
+    except NoAvailableProviderError:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=openai_error(
@@ -578,25 +607,7 @@ def create_chat_completion(
                 "provider_cooldown",
             ),
         )
-
-    token_eligible_candidates = [
-        candidate
-        for candidate in healthy_candidates
-        if body.max_tokens is None
-        or body.max_tokens <= config.providers[candidate.name].max_tokens_per_request
-    ]
-    if not token_eligible_candidates:
-        return _quota_blocked_response()
-
-    available_candidates = [
-        candidate
-        for candidate in token_eligible_candidates
-        if provider_quota_manager.can_reserve(
-            candidate.name,
-            config.providers[candidate.name],
-        )
-    ]
-    if not available_candidates:
+    except QuotaExceededError:
         return _quota_blocked_response()
 
     messages: list[dict[str, Any]] = []
@@ -619,7 +630,7 @@ def create_chat_completion(
     started_at = perf_counter()
 
     try:
-        result = invoke_with_resilience(
+        result = invoke_gateway_candidates(
             available_candidates,
             lambda candidate: litellm.completion(
                 **_build_completion_options(
@@ -629,12 +640,10 @@ def create_chat_completion(
                     config.providers[candidate.name],
                 )
             ),
+            config,
             provider_health_registry,
+            provider_quota_manager,
             defer_success=body.stream,
-            reserve_attempt=lambda candidate: provider_quota_manager.try_reserve(
-                candidate.name,
-                config.providers[candidate.name],
-            ),
         )
     except QuotaExceededError:
         if not _record_telemetry_result(

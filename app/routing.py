@@ -4,7 +4,7 @@ from urllib.parse import urlparse
 
 from fastapi import HTTPException, status
 
-from app.models_config import TIER_RANK, DataClass, ModelsConfig
+from app.models_config import TIER_RANK, DataClass, ModelsConfig, Tier
 
 
 def is_loopback_url(url: str) -> bool:
@@ -48,6 +48,7 @@ def eligible_candidates(
     config: ModelsConfig,
     alias: str,
     data_class: DataClass,
+    min_tier: Tier | None = None,
 ) -> list[ProviderCandidate]:
     alias_config = config.aliases.get(alias)
     if alias_config is None:
@@ -64,6 +65,10 @@ def eligible_candidates(
         )
 
     candidates: list[ProviderCandidate] = []
+    required_tier_rank = max(
+        TIER_RANK[alias_config.min_tier],
+        TIER_RANK[min_tier or alias_config.min_tier],
+    )
     for candidate_name in alias_config.candidates:
         provider = config.providers.get(candidate_name)
         if (
@@ -77,7 +82,7 @@ def eligible_candidates(
                 )
             )
             and data_class in provider.data_classes
-            and TIER_RANK[provider.tier] >= TIER_RANK[alias_config.min_tier]
+            and TIER_RANK[provider.tier] >= required_tier_rank
         ):
             candidates.append(
                 ProviderCandidate(

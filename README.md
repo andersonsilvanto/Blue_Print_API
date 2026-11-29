@@ -24,12 +24,18 @@ Blue_Print_API/
 ├── app/
 │   ├── __init__.py          # Pacote principal da aplicação
 │   ├── main.py              # Ponto de entrada FastAPI, endpoints de Chat e Health
+│   ├── gateway.py           # Seleção comum de provedores, cotas e invocação resiliente
 │   ├── models_config.py     # Esquemas Pydantic para validação de modelos e configuração
 │   ├── routing.py           # Lógica de resolução de aliases e seleção de provedores
 │   ├── resilience.py        # Retentativas, backoff, cooldown e seleção resiliente
 │   ├── quota.py             # Contadores atômicos de RPM/RPD e limites por modelo
 │   ├── evaluator.py         # Avaliação sob demanda sem executar código gerado
 │   ├── security.py          # Middleware e dependências de autenticação (Bearer Token)
+│   ├── pipeline/
+│   │   ├── contracts.py     # Contratos Pydantic das tarefas, Gates e propostas de diff
+│   │   ├── supervisor.py    # Máquina de estados persistente e orquestração do pipeline
+│   │   ├── gate1_spec.py    # Gate 1: especificação estruturada
+│   │   └── gate2_coder.py   # Gate 2: proposta de código em dry-run
 │   └── telemetry/
 │       ├── __init__.py
 │       └── store.py         # SQLite allowlist para metadados operacionais
@@ -40,7 +46,9 @@ Blue_Print_API/
 │   ├── test_health.py       # Testes automatizados para checagem de saúde e segurança
 │   ├── test_telemetry.py    # Testes de privacidade e persistência SQLite
 │   ├── test_resilience.py   # Retentativas, fallback e cooldown
-│   └── test_quota_evaluator.py # Cotas e avaliador de provedores
+│   ├── test_quota_evaluator.py # Cotas e avaliador de provedores
+│   ├── test_pipeline_gate1.py  # Contratos, Gate 1 e evidências da Supervisora
+│   └── test_pipeline_gate2.py  # Escopo, diffs dry-run e endpoint do pipeline
 ├── docs/                    # Documentos técnicos e especificações do projeto
 ├── requirements-dev.lock    # Dependências fixadas do projeto (Lockfile)
 ├── .env.example             # Exemplo de variáveis de ambiente
@@ -179,6 +187,29 @@ Todas as rotas protegidas exigem o cabeçalho de autorização HTTP Bearer:
 ### 3. Chat Completions (OpenAI-compatible)
 - **Rota**: `POST /v1/chat/completions` (conforme especificação LiteLLM/OpenAI integrada em `app/main.py`)
 - **Descrição**: Encaminha requisições síncronas ou em streaming SSE conforme alias, classe de dados e tier. Preserva `tools`, `tool_choice` e `tool_calls`; a API encaminha as ferramentas ao modelo, mas não as executa.
+
+### 4. Pipeline inicial (Gates 1 e 2)
+- **Rota**: `POST /pipeline/run`
+- **Autenticação**: Bearer Token do gateway.
+- **Entrada**: objeto `task_spec` com objetivo, critérios de aceite, `allowed_files`, `data_class` e `min_tier`. Os aliases opcionais `gate1_alias` e `gate2_alias` usam `raciocinio` e `rapido` por padrão.
+- **Saída**: `run_id`, estado da execução, `ProjectSpec` validada e diffs unificados para revisão. Propostas fora de `allowed_files` ou com path traversal são rejeitadas.
+- **Dry-run**: o Gate 2 nunca sobrescreve nem cria arquivos. O histórico registra o SHA-256 dos diffs como evidência, sem persistir o código proposto. O estado final aguarda revisão humana; o código e os testes propostos não são executados automaticamente.
+- **Privacidade**: o roteamento reutiliza as políticas do Gateway; dados `private` só podem usar Ollama local em loopback. Configure provedores elegíveis para os aliases e tiers requeridos antes de executar o pipeline; a configuração inicial pode falhar fechado quando não há candidatos aprovados.
+
+Exemplo de requisição:
+
+```json
+{
+  "task_spec": {
+    "task_id": "feature-example",
+    "objective": "Add the requested feature",
+    "allowed_files": ["app/example.py", "tests/test_example.py"],
+    "acceptance_criteria": ["The focused test passes"],
+    "data_class": "internal",
+    "min_tier": "T2"
+  }
+}
+```
 
 ---
 

@@ -5,6 +5,8 @@
 - **Fase 1 concluída em 100%** na raiz oficial `E:\blueprint\Blue_Print_API`.
 - **FASE2-BLOCO1 concluído**: resiliência de provedores, cooldown e diagnóstico `/health/providers` implementados e validados.
 - **FASE2-BLOCO2 concluído**: cotas por janela, limites de tokens e avaliador padronizado implementados e validados.
+- **FASE 3 — BLOCO 1 concluído**: contratos do pipeline, máquina de estados persistente e Gate 1 implementados e validados.
+- **FASE 3 — BLOCO 2 concluído**: Gate 2 em escopo estrito, diffs dry-run e endpoint `/pipeline/run` implementados e validados.
 - Streaming SSE e tool calling compatíveis com o formato OpenAI/Cline; o reteste real anterior respondeu `200 OK`.
 - O Bloco 8 remove registros expirados no startup, com retenção padrão de 30 dias e falha de limpeza sem derrubar a API.
 - Telemetria operacional em SQLite registra apenas metadados; prompts e respostas não são persistidos.
@@ -62,9 +64,30 @@
 - `python -m app.evaluator <provider_key> --json` executa probes sintéticos de conectividade/autenticação, JSON estruturado e geração de código; não imprime respostas, nunca executa o código gerado e exige aprovação humana separada. Não faz carga artificial para descobrir cotas reais.
 - Validação: `.venv\Scripts\python.exe -m pytest -q` — 60 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado; `python -m app.evaluator --help` confirmado sem chamada a provedor.
 
+## FASE 3 — BLOCO 1
+
+- `app/pipeline/contracts.py` define `TaskSpec`, `ProjectSpec`, `FunctionSpec`, `TransitionEvent`, `RunState` e diagnósticos tipados. Coleções mutáveis usam `Field(default_factory=...)`.
+- `PipelineSupervisor` persiste estado estruturado em `.context/runs/<run_id>.json`, valida a máquina de estados, exige evidência em toda transição e contabiliza tentativas. Persistência usa identificadores e metadados seguros; não inclui objetivo, prompts ou respostas.
+- Gate 1 usa o alias `raciocinio` por padrão, recebe tier mínimo da tarefa e valida o JSON contra `ProjectSpec`. Erros produzem diagnósticos estruturados sem copiar o conteúdo do modelo; retries respeitam `max_attempts`.
+- Gate 1 pausa em `AGUARDANDO_APROVACAO_HUMANA` quando há `open_questions`; falha com `FALHA_REQUER_CORRECAO` após esgotar retries inválidos; resultados sem questões passam por validação e aprovação do Gate 1.
+- Arquivos do resultado devem estar em `TaskSpec.allowed_files`. O roteamento preserva o tier mínimo mais estrito entre alias e tarefa e as classes permitidas; `private` continua exclusivo de Ollama loopback.
+- `app/gateway.py` fornece a mesma preparação e invocação resiliente a `POST /v1/chat/completions` e ao Gate 1, reutilizando filtros de classe/tier, cooldown, cotas e retentativas.
+- Validação: `.venv\Scripts\python.exe -m pytest -q` — 68 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado.
+- Configuração pendente para execução real: o alias `raciocinio` não possui candidatos atualmente em `config/models.yaml`. O Gate 1 falha fechado até haver um provedor aprovado e elegível; nenhum tier foi reduzido nem provedor habilitado automaticamente.
+
+## FASE 3 — BLOCO 2
+
+- `FileChangeProposal` e `CodeProposal` validam a saída do programador; `PipelineRunRequest` e `PipelineRunResponse` tipam o endpoint do pipeline.
+- O Gate 2 só inicia a partir de uma especificação Gate 1 validada, reutiliza o serviço do Gateway e contabiliza tentativas dentro do limite compartilhado da tarefa.
+- Cada caminho é normalizado em relação à raiz do workspace e verificado contra `TaskSpec.allowed_files`. Path traversal, caminhos fora do workspace/allowlist e alterações duplicadas são rejeitados antes de gerar qualquer diff.
+- Ação `create` exige que o alvo não exista; `modify` exige arquivo existente. O Gate 2 usa `difflib.unified_diff`, registra o SHA-256 do diff como evidência, não grava arquivos, não executa código ou testes e deixa a execução em `AGUARDANDO_APROVACAO_HUMANA` para revisão.
+- `POST /pipeline/run` exige o Bearer Token global do gateway e retorna `run_id`, estado, `ProjectSpec`, diffs e diagnósticos seguros. O histórico JSON registra apenas transições, códigos de evidência e metadados; prompts e conteúdo de código não são persistidos.
+- Validação: `.venv\Scripts\python.exe -m pytest -q` — 74 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado.
+- Configuração pendente: os aliases padrão `raciocinio` e `rapido` não têm candidatos elegíveis em `config/models.yaml`. O endpoint falha fechado até provedores aprovados serem configurados; não há downgrade automático.
+
 ## Próximo passo e pendências
 
-- Definir o escopo da Fase 3.
+- Implementar FASE 3 — BLOCO 3 (Gate 3 — QA e segurança), com execução em isolamento real e relatórios verificáveis.
 - O purge é executado no startup; não existe limpeza recorrente enquanto o processo está ativo nem rotação/compactação física do arquivo SQLite.
 - O Bloco 9 foi testado com LiteLLM mockado; o reteste real do Cline de 2026-11-28 está registrado acima.
 - Campos adicionais ainda não aprovados (`top_p`, `n`, `stop`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`, `seed`) continuam rejeitados até decisão explícita.
