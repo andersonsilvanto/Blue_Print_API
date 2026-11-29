@@ -1,14 +1,15 @@
 {
   "fase": "Fase 6",
-  "bloco_atual": "FASE6-BLOCO1",
-  "status": "fase6_bloco1_concluido_commit_local_pendente_push",
+  "bloco_atual": "FASE6-BLOCO2",
+  "status": "fase6_bloco2_concluido_commit_local_pendente_push",
   "progresso_percentual": 100,
   "unidade_progresso": "bloco_atual",
-  "proximo_passo": "Iniciar Fase 6 Bloco 2 (Voz e HUD); nao fazer push sem confirmacao",
+  "proximo_passo": "Aguardar confirmacao antes de executar git push",
   "raiz_oficial": "E:\\blueprint\\Blue_Print_API",
   "python": "3.15.2",
   "venv": ".venv",
-  "commit": "8a6c12a",
+  "commit_base": "8a6c12a",
+  "commit_solicitado": "feat: complete Fase 6 (ULTRON persona, bidirectional voice endpoints, HUD UI and CLI assistant)",
   "criterios": [
     "SQLite grava timestamp, provider, model, alias, data_class, tipo de tarefa, latencia, status, tentativas e codigo de erro",
     "Contagens de tokens sao registradas apenas quando fornecidas pelo provedor",
@@ -75,6 +76,15 @@
     "Endpoints protegidos de chat, historico de sessao e confirmacao de acoes do assistente",
     "Aliases assistente e jarvis configurados com candidatos locais primeiro, respeitando tier, cotas e classe de dados",
     "pytest, ruff check . e pip check passam na Fase 6 Bloco 1",
+    "Identidade ULTRON analitica e objetiva, subordinada a privacidade, Gates e aprovacao humana",
+    "VOICE_TTS_ENGINE, VOICE_TTS_NAME e VOICE_STT_ENGINE configuraveis por ambiente",
+    "Edge TTS restrito a public; respostas internal/private usam fallback local no navegador",
+    "Faster-whisper opcional usa modelo local pre-instalado, sem download automatico",
+    "POST /api/voice/speak autenticado, limite 4000 caracteres, MP3 temporario com limpeza apos streaming",
+    "POST /api/voice/transcribe autenticado, aceita WAV/WEBM/MP3 ate 10 MB e remove temporario",
+    "HUD ULTRON tem push-to-talk, modo continuo, TTS, estado de provedor/cotas, fatos e confirmacao de acoes",
+    "CLI ultron/assistant mantem sessao e exige confirmacao [s/N] de acoes pendentes",
+    "pytest, ruff check . e pip check passam na Fase 6 Bloco 2",
     "pytest, ruff check e pip check passam"
   ],
   "arquivos_alterados": [
@@ -110,15 +120,22 @@
     ".env.example",
     "README.md",
     ".context/DUVIDAS.md",
+    ".context/DECISOES.md",
     ".context/systemPatterns.md",
     ".context/estado.json",
     ".context/HANDOFF.md",
     ".context/progress.md",
     ".context/activeContext.md",
+    "app/assistant/contracts.py",
+    "app/assistant/service.py",
+    "app/assistant/voice.py",
     "app/cli.py",
     "scripts/iniciar_orquestradora.bat",
     "scripts/iniciar_orquestradora.ps1",
     "tests/test_cli_launcher.py",
+    "tests/test_assistant_memory.py",
+    "tests/test_assistant_voice_hud.py",
+    "requirements-dev.lock",
     "docs/INDEX.md",
     "docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf",
     ".gitignore",
@@ -127,7 +144,10 @@
     "app/assistant/memory.py",
     "app/assistant/tools.py",
     "app/assistant/service.py",
-    "tests/test_assistant_memory.py"
+    "app/assistant/voice.py",
+    "tests/test_assistant_memory.py",
+    "tests/test_assistant_voice_hud.py",
+    "requirements-dev.lock"
   ],
   "arquivos_permitidos": [
     "app/main.py",
@@ -220,6 +240,7 @@
     "fase5_bloco2_targeted_validation": "7 tests passed in tests/test_cli_launcher.py; ruff check app/cli.py tests/test_cli_launcher.py passed; PowerShell parser accepted iniciar_orquestradora.ps1",
     "fase5_document_organization": "v3.2 PDF exists at docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf; docs/INDEX.md names it current; no PDF files found in repository root; historical docs duplicate preserved",
     "fase5_complete_validation": "103 tests passed; ruff check . passed; pip check clean; PowerShell parser, CLI help, JSON/YAML and git diff --check passed",
-    "fase6_bloco1_validation": "112 tests passed; ruff check . passed; pip check clean; estado.json valid; git diff --check passed"
+    "fase6_bloco1_validation": "112 tests passed; ruff check . passed; pip check clean; estado.json valid; git diff --check passed",
+    "fase6_bloco2_validation": "122 tests passed; ruff check . passed; pip check clean; estado.json valid; git diff --check passed"
   }
 }

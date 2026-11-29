@@ -14,10 +14,12 @@ from dotenv import load_dotenv
 from fastapi import (
     Depends,
     FastAPI,
+    File,
     Header,
     HTTPException,
     Request,
     Response,
+    UploadFile,
     status,
 )
 from fastapi.exceptions import RequestValidationError
@@ -35,6 +37,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from starlette.background import BackgroundTask
 
 from app.assistant.contracts import (
     AssistantActionConfirmationResponse,
@@ -51,6 +54,18 @@ from app.assistant.memory import (
     PendingActionConflictError,
 )
 from app.assistant.service import AssistantService, AssistantServiceError
+from app.assistant.voice import (
+    MAX_AUDIO_UPLOAD_BYTES,
+    VoiceEngineUnavailable,
+    VoiceSpeakRequest,
+    VoiceTranscribeResponse,
+    audio_suffix_for_content_type,
+    cleanup_audio_temp_file,
+    configured_voice,
+    create_audio_temp_file,
+    synthesize_edge_tts,
+    transcribe_local_audio,
+)
 from app.gateway import invoke_gateway_candidates, prepare_gateway_candidates
 from app.models_config import (
     DataClass,
@@ -541,6 +556,113 @@ def confirm_assistant_action(
                 "assistant_pipeline_unavailable",
             ),
         ) from exc
+
+
+def _voice_http_error(exc: VoiceEngineUnavailable) -> HTTPException:
+    return HTTPException(
+        status_code=exc.status_code,
+        detail={
+            **openai_error(
+                str(exc),
+                "service_unavailable",
+                exc.code,
+            ),
+            "fallback": exc.fallback,
+        },
+    )
+
+
+def _audio_file_chunks(path: Path) -> Iterator[bytes]:
+    try:
+        with path.open("rb") as audio_file:
+            while chunk := audio_file.read(64 * 1024):
+                yield chunk
+    finally:
+        cleanup_audio_temp_file(path)
+
+
+@app.post("/api/voice/speak")
+async def speak_text(body: VoiceSpeakRequest) -> StreamingResponse:
+    temporary_path = create_audio_temp_file(".mp3")
+    try:
+        voice_config = configured_voice()
+        voice_name = body.voice or voice_config.tts_name
+        await synthesize_edge_tts(
+            body.text,
+            voice_name,
+            temporary_path,
+            data_class=body.data_class,
+        )
+    except VoiceEngineUnavailable as exc:
+        cleanup_audio_temp_file(temporary_path)
+        raise _voice_http_error(exc) from exc
+
+    return StreamingResponse(
+        _audio_file_chunks(temporary_path),
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": 'inline; filename="ultron-response.mp3"',
+            "X-Voice-Engine": "edge_tts",
+        },
+        background=BackgroundTask(cleanup_audio_temp_file, temporary_path),
+    )
+
+
+@app.post("/api/voice/transcribe", response_model=VoiceTranscribeResponse)
+async def transcribe_voice(
+    audio: Annotated[UploadFile, File()],
+) -> VoiceTranscribeResponse:
+    temporary_path: Path | None = None
+    try:
+        suffix = audio_suffix_for_content_type(audio.content_type)
+        voice_config = configured_voice()
+        if voice_config.stt_engine != "faster_whisper":
+            raise VoiceEngineUnavailable(
+                "Backend speech recognition is disabled.",
+                code="browser_stt_selected",
+                fallback="Use SpeechRecognition in the browser.",
+            )
+
+        audio_bytes = await audio.read(MAX_AUDIO_UPLOAD_BYTES + 1)
+        if not audio_bytes:
+            raise VoiceEngineUnavailable(
+                "The uploaded audio is empty.",
+                code="empty_audio",
+                fallback="Record or select a non-empty WAV, WEBM or MP3 file.",
+                status_code=400,
+            )
+        if len(audio_bytes) > MAX_AUDIO_UPLOAD_BYTES:
+            raise VoiceEngineUnavailable(
+                "The audio upload exceeds the 10 MB limit.",
+                code="audio_too_large",
+                fallback="Use a shorter or smaller audio file.",
+                status_code=413,
+            )
+
+        temporary_path = create_audio_temp_file(suffix)
+        try:
+            temporary_path.write_bytes(audio_bytes)
+        except OSError as exc:
+            raise VoiceEngineUnavailable(
+                "The temporary audio file could not be written.",
+                code="audio_temp_write_failed",
+                fallback="Check local temporary-file permissions.",
+            ) from exc
+
+        transcript = await asyncio.to_thread(
+            transcribe_local_audio,
+            temporary_path,
+        )
+        return VoiceTranscribeResponse(text=transcript)
+    except VoiceEngineUnavailable as exc:
+        raise _voice_http_error(exc) from exc
+    finally:
+        try:
+            if temporary_path is not None:
+                cleanup_audio_temp_file(temporary_path)
+        finally:
+            await audio.close()
 
 
 @app.get("/api/dashboard/status")

@@ -92,3 +92,15 @@
 - Adicionados `POST /api/assistant/chat`, `GET /api/assistant/sessions/{session_id}` e `POST /api/assistant/actions/{action_id}/confirm`; criação de tarefa inicia Pipeline somente após aprovação explícita e preserva os gates existentes.
 - Configurados aliases `assistente` e `jarvis` (tier mínimo T3, candidatos locais primeiro e cloud apenas quando classe/tier/credenciais permitem), além de `ASSISTANT_MEMORY_WINDOW_MESSAGES` e `ASSISTANT_MEMORY_RETENTION_DAYS`.
 - Validação final: `.venv\Scripts\python.exe -m pytest -q` — 112 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado; `estado.json` válido e `git diff --check` sem erros. Commit local `8a6c12a` criado; não realizar `git push` sem confirmação do responsável.
+
+## FASE 6 — BLOCO 2
+
+- Persona e identidade visual/técnica atualizadas para **ULTRON — Multi-Agent Orchestrator**, subordinado explicitamente às políticas de privacidade, Gates de segurança e aprovação humana.
+- Voz configurável por `VOICE_TTS_ENGINE`, `VOICE_TTS_NAME` e `VOICE_STT_ENGINE`. Edge TTS é opcional e recebe somente conteúdo `public`; conteúdo `internal`/`private` usa fallback local via `speechSynthesis`. Faster-whisper é opcional, CPU/local-files-only, e não baixa modelos.
+- Criados endpoints Bearer-protegidos `/api/voice/speak` (MP3 em streaming, máximo 4.000 caracteres) e `/api/voice/transcribe` (WAV/WEBM/MP3, máximo 10 MB). Arquivos temporários são removidos em sucesso e erro.
+- Interface `/ui` agora tem HUD ULTRON, animação de estado, push-to-talk/modo contínuo com reconhecimento pt-BR, envio automático opcional, TTS com fallback do navegador, estado de provedor/cotas, fatos e cartões de confirmação/rejeição.
+- CLI adiciona `ultron`/`assistant` com continuidade de sessão, ferramentas acionadas e confirmação interativa `[s/N]` para ações pendentes.
+- `python-multipart` incluído no lock para receber uploads. `edge-tts` e `faster-whisper` permanecem dependências opcionais e nenhum modelo é baixado automaticamente.
+- README, ADR-010/ADR-013, este progresso, `estado.json` e handoff atualizados.
+- Validação final: `.venv\Scripts\python.exe -m pytest -q` — 122 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado; `git diff --check` passou; `estado.json` validado.
+- Commit solicitado: `feat: complete Fase 6 (ULTRON persona, bidirectional voice endpoints, HUD UI and CLI assistant)`. Nenhum `git push` sem confirmação explícita.

@@ -70,6 +70,7 @@ class AssistantChatResponse(BaseModel):
     alias: str
     data_class: DataClass
     history: list[SessionMessage] = Field(default_factory=list)
+    memory_facts: list[MemoryFact] = Field(default_factory=list)
     tools_executed: list[AssistantToolResult] = Field(default_factory=list)
     pending_actions: list[PendingAction] = Field(default_factory=list)
     provider_used: str | None = None

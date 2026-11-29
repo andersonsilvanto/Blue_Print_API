@@ -1,6 +1,6 @@
-# Blue Print API
+# ULTRON — Multi-Agent Orchestrator
 
-Uma API Gateway de roteamento inteligente e orquestração de múltiplos provedores de inteligência artificial construída com **FastAPI**, **Pydantic v2** e **LiteLLM**. O projeto gerencia o despacho dinâmico de requisições de chat e completions para diferentes provedores com base em níveis de serviço (*tiers*), classificação de dados (*data classes*) e aliasing flexível.
+ULTRON é a identidade conversacional da Blue Print API: um assistente orquestrador analítico, objetivo e proativo, estritamente subordinado às políticas de classe de dados, Gates de segurança e aprovação humana. O Gateway usa **FastAPI**, **Pydantic v2** e **LiteLLM** para rotear chamadas entre provedores locais e cloud elegíveis.
 
 ---
 
@@ -12,6 +12,7 @@ O **Blue Print API** atua como um gateway corporativo unificado para LLMs (Large
 - **Classificação de Dados (*Data Classes*)**: Suporte a dados `public`, `internal` e `private`, aplicando restrições rígidas (ex: dados privados são restritos exclusivamente a provedores locais em loopback como Ollama).
 - **Resiliência e Fallback por Tiers**: Classificação de provedores por níveis de confiabilidade e desempenho (`T1`, `T2`, `T3`).
 - **Suporte a Streaming e Ferramentas**: Compatibilidade com padrão OpenAI para chat completions, streaming SSE (*Server-Sent Events*) e tool calling / function calling.
+- **Identidade ULTRON**: Conversa por texto e voz, memória local em camadas e ações sempre subordinadas à confirmação humana.
 
 ---
 
@@ -23,12 +24,13 @@ O projeto segue uma arquitetura modular em Python, separando regras de roteament
 Blue_Print_API/
 ├── app/
 │   ├── __init__.py          # Pacote principal da aplicação
-│   ├── main.py              # Ponto de entrada FastAPI, endpoints de Chat e Health
+│   ├── main.py              # Ponto de entrada FastAPI, chat, voz e health
 │   ├── assistant/
 │   │   ├── contracts.py     # Contratos Pydantic para sessão, fatos e ações
 │   │   ├── memory.py        # Memória de sessão SQLite e fatos aprovados
 │   │   ├── service.py       # Persona, roteamento seguro e confirmação de ações
-│   │   └── tools.py         # Catálogo de ferramentas de leitura e ações pendentes
+│   │   ├── tools.py         # Catálogo de ferramentas de leitura e ações pendentes
+│   │   └── voice.py         # STT local opcional e integração TTS gratuita
 │   ├── gateway.py           # Seleção comum de provedores, cotas e invocação resiliente
 │   ├── models_config.py     # Esquemas Pydantic para validação de modelos e configuração
 │   ├── routing.py           # Lógica de resolução de aliases e seleção de provedores
@@ -299,6 +301,16 @@ Exemplo de conversa (sempre com Bearer Token):
 ```
 
 Uma chamada de escrita retorna `pending_actions`; para efetivá-la, envie `{"approved": true}` ao endpoint `/api/assistant/actions/{action_id}/confirm`. Para rejeitar, envie `{"approved": false}`. Aprovação e rejeição são de uso único.
+
+### 8. Voz bidirecional ULTRON
+- `POST /api/voice/speak` recebe texto de até 4.000 caracteres e retorna MP3 por streaming quando `VOICE_TTS_ENGINE=edge_tts` e o pacote opcional está disponível. O Edge TTS só recebe classe `public`; para `internal`/`private`, use a voz local do navegador (`speechSynthesis`).
+- `POST /api/voice/transcribe` recebe multipart `audio` WAV/WEBM/MP3 de até 10 MB. O backend só transcreve quando `VOICE_STT_ENGINE=faster_whisper` e usa modelo já presente no cache local (`local_files_only`); sem pacote/modelo, orienta o uso de SpeechRecognition do navegador. Arquivos temporários são removidos depois do streaming/transcrição.
+- Configure `VOICE_TTS_ENGINE=edge_tts|browser`, `VOICE_TTS_NAME=pt-BR-AntonioNeural` e `VOICE_STT_ENGINE=browser|faster_whisper`. `edge-tts` e `faster-whisper` são opcionais; o projeto não baixa nem instala modelos automaticamente.
+- Abra `/ui` e escolha **HUD ULTRON** para push-to-talk, modo contínuo, envio automático de fala, resposta falada com fallback local, provedor/cotas ao vivo e cartões de aprovação/rejeição. Para dados `private`, o HUD exige reconhecimento local explícito do navegador ou transcrição local no backend.
+
+### 9. CLI ULTRON
+- Inicie a conversa contínua autenticada com `.\.venv\Scripts\python.exe -m app.cli ultron --session-id minha-sessao`. O identificador pode ser reutilizado para recuperar a memória da sessão.
+- Use `--alias` e `--data-class` para escolher uma rota elegível. Ferramentas acionadas e provedor/modelo são exibidos; cada ação pendente pergunta `Confirmar ação? [s/N]` antes de enviar a decisão ao Gateway.
 
 ---
 

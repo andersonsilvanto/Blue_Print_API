@@ -64,6 +64,27 @@ class ModelsConfig(BaseModel):
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
 
 
+class VoiceConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tts_engine: Literal["edge_tts", "browser"] = "edge_tts"
+    tts_name: str = Field(
+        default="pt-BR-AntonioNeural",
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9-]+$",
+    )
+    stt_engine: Literal["browser", "faster_whisper"] = "browser"
+
+
+def load_voice_config() -> VoiceConfig:
+    return VoiceConfig(
+        tts_engine=os.getenv("VOICE_TTS_ENGINE", "edge_tts").strip().lower(),
+        tts_name=os.getenv("VOICE_TTS_NAME", "pt-BR-AntonioNeural").strip(),
+        stt_engine=os.getenv("VOICE_STT_ENGINE", "browser").strip().lower(),
+    )
+
+
 def provider_credentials_available(provider: ProviderConfig) -> bool:
     if provider.api_key_env is None:
         return True

@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TextIO
 from urllib.parse import quote
+from uuid import uuid4
 
 import httpx
 from typing_extensions import Self  # noqa: UP035
@@ -175,6 +176,38 @@ class GatewayClient:
             },
         )
 
+    def assistant_chat(
+        self,
+        message: str,
+        *,
+        session_id: str,
+        alias: str,
+        data_class: str,
+    ) -> dict[str, object]:
+        return self._request(
+            "POST",
+            "/api/assistant/chat",
+            json={
+                "session_id": session_id,
+                "message": message,
+                "alias": alias,
+                "data_class": data_class,
+            },
+        )
+
+    def confirm_assistant_action(
+        self,
+        action_id: str,
+        *,
+        approved: bool,
+    ) -> dict[str, object]:
+        encoded_action_id = quote(action_id, safe="")
+        return self._request(
+            "POST",
+            f"/api/assistant/actions/{encoded_action_id}/confirm",
+            json={"approved": approved},
+        )
+
     def _request(
         self,
         method: str,
@@ -217,7 +250,7 @@ class GatewayClient:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
-        description="Terminal interativo para o Blue Print API Gateway local.",
+        description="ULTRON — Multi-Agent Orchestrator · CLI local.",
     )
     subparsers = parser.add_subparsers(dest="command")
 
@@ -261,6 +294,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     approval_parser.add_argument("--reviewer", default=getpass.getuser())
     approval_parser.add_argument("--notes", default="")
+
+    assistant_parser = subparsers.add_parser(
+        "ultron",
+        aliases=["assistant"],
+        help="Conversar com ULTRON, memória e confirmação de ações.",
+    )
+    assistant_parser.add_argument("--session-id", default=None)
+    assistant_parser.add_argument(
+        "--alias",
+        choices=("assistente", "jarvis", "rapido", "raciocinio", "local"),
+        default="assistente",
+    )
+    assistant_parser.add_argument(
+        "--data-class",
+        choices=("public", "internal", "private"),
+        default="internal",
+    )
     return parser
 
 
@@ -400,6 +450,84 @@ def _run_chat_session(
         output.write(f"[{provider} · {model}]\n{answer}\n")
 
 
+def _run_ultron_session(
+    client: GatewayClient,
+    *,
+    session_id: str,
+    alias: str,
+    data_class: str,
+    output: TextIO,
+    input_fn: Callable[[str], str],
+) -> int:
+    output.write(
+        f"ULTRON — Multi-Agent Orchestrator · sessão {session_id}\n"
+        "Digite /quit para sair. Ações sensíveis aguardam confirmação [s/N].\n"
+    )
+    while True:
+        try:
+            message = input_fn("Você> ")
+        except EOFError:
+            return 0
+        if message.strip().casefold() in {"/quit", "/exit", "quit", "exit"}:
+            return 0
+        if not message.strip():
+            continue
+        try:
+            response = client.assistant_chat(
+                message,
+                session_id=session_id,
+                alias=alias,
+                data_class=data_class,
+            )
+        except GatewayRequestError as exc:
+            output.write(f"Erro: {exc}\n")
+            continue
+
+        provider = response.get("provider_used", "desconhecido")
+        model = response.get("model_used", "desconhecido")
+        answer = response.get("message", "")
+        output.write(f"[ULTRON · {provider} · {model}]\n{answer}\n")
+        tools = response.get("tools_executed", [])
+        if isinstance(tools, list):
+            for tool in tools:
+                if isinstance(tool, dict):
+                    output.write(
+                        f"Ferramenta {tool.get('tool_name', 'desconhecida')}: "
+                        f"{tool.get('status', 'desconhecido')}\n"
+                    )
+
+        pending_actions = response.get("pending_actions", [])
+        if not isinstance(pending_actions, list):
+            continue
+        for action in pending_actions:
+            if not isinstance(action, dict):
+                continue
+            action_id = action.get("action_id")
+            if not isinstance(action_id, str):
+                continue
+            output.write(
+                f"Ação pendente: {action.get('description', action.get('tool_name', 'ação'))}\n"
+            )
+            try:
+                choice = input_fn("Confirmar ação? [s/N] ")
+            except EOFError:
+                choice = ""
+            approved = choice.strip().casefold() in {"s", "sim"}
+            try:
+                result = client.confirm_assistant_action(
+                    action_id,
+                    approved=approved,
+                )
+            except GatewayRequestError as exc:
+                output.write(f"Erro ao registrar decisão: {exc}\n")
+                continue
+            output.write(
+                f"Ação {result.get('action', {}).get('status', 'desconhecido')}.\n"
+                if isinstance(result.get("action"), dict)
+                else "Decisão registrada.\n"
+            )
+
+
 def _prompt_approval(
     input_fn: Callable[[str], str],
 ) -> bool | None:
@@ -471,6 +599,15 @@ def _dispatch(
             f"{payload.get('state', 'unknown')}.\n"
         )
         return 0
+    if args.command in {"ultron", "assistant"}:
+        return _run_ultron_session(
+            client,
+            session_id=args.session_id or uuid4().hex,
+            alias=args.alias,
+            data_class=args.data_class,
+            output=output,
+            input_fn=input_fn,
+        )
     return 0
 
 
@@ -481,7 +618,9 @@ def _run_interactive(
     input_fn: Callable[[str], str],
 ) -> int:
     output.write(
-        "Gateway CLI interativo. Comandos: providers, chat, pipeline, approve, help, quit.\n"
+        "ULTRON — Multi-Agent Orchestrator · Gateway CLI interativo. "
+        "Comandos: providers, chat, pipeline, "
+        "approve, ultron, help, quit.\n"
     )
     while True:
         try:

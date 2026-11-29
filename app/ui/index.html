@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Blue Print API | Painel local</title>
+  <title>ULTRON — Multi-Agent Orchestrator</title>
   <style>
     :root {
       color-scheme: dark;
@@ -117,11 +117,40 @@
     .section-heading h3 { margin: 0; }
     .empty { color: var(--muted); padding: 1rem 0; }
     .approval-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+    .hud-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.8fr); gap: 1rem; }
+    .hud-core-wrap { display: grid; justify-items: center; gap: 0.55rem; margin: 0.5rem 0 1.2rem; }
+    .hud-core {
+      display: grid; width: 126px; height: 126px; place-items: center;
+      border: 2px solid var(--accent); border-radius: 50%;
+      background: radial-gradient(circle, #183d39 0, #0d1728 68%);
+      box-shadow: 0 0 18px #32c7a055, inset 0 0 24px #32c7a033;
+      color: var(--accent); font-size: 1.8rem; font-weight: 900;
+      animation: hud-pulse 2.8s ease-in-out infinite;
+    }
+    .hud-core[data-state="ESCUTANDO"] { border-color: #ff8291; color: #ff8291; box-shadow: 0 0 28px #ff829177; }
+    .hud-core[data-state="PROCESSANDO"] { border-color: var(--warning); color: var(--warning); }
+    .hud-core[data-state="FALANDO"] { border-color: #88aaff; color: #88aaff; }
+    @keyframes hud-pulse { 50% { transform: scale(1.045); box-shadow: 0 0 32px #32c7a077; } }
+    .hud-state { margin: 0; color: var(--accent); font-weight: 800; letter-spacing: 0.12em; }
+    .hud-transcript { display: grid; gap: 0.7rem; max-height: 340px; overflow: auto; margin: 0.7rem 0; }
+    .hud-message { padding: 0.75rem; border: 1px solid var(--line); border-radius: 10px; background: #0b1325; }
+    .hud-message strong { color: var(--accent); }
+    .hud-message p { margin: 0.35rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .hud-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; margin: 0.8rem 0; }
+    .hud-actions label { display: flex; align-items: center; gap: 0.45rem; }
+    .hud-actions input[type="checkbox"] { width: auto; }
+    .hud-sidebar { display: grid; align-content: start; gap: 0.8rem; }
+    .hud-sidebar .card { min-width: 0; }
+    .hud-fact, .hud-provider { padding: 0.45rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    .hud-pending { display: grid; gap: 0.6rem; }
+    .hud-pending-card { padding: 0.75rem; border: 1px solid var(--warning); border-radius: 9px; }
+    .hud-pending-card p { color: var(--muted); }
+    .hud-pending-card .actions { margin-top: 0.5rem; }
     footer { padding: 1rem 0 0.2rem; color: var(--muted); font-size: 0.82rem; }
     @media (max-width: 760px) {
       .topbar { align-items: stretch; flex-direction: column; }
       .key-box { width: 100%; }
-      .form-grid, .result-grid { grid-template-columns: 1fr; }
+      .form-grid, .result-grid, .hud-layout { grid-template-columns: 1fr; }
       .wide { grid-column: auto; }
     }
     @media (max-width: 420px) {
@@ -135,10 +164,10 @@
   <div class="shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">BP</div>
+        <div class="brand-mark" aria-hidden="true">U</div>
         <div>
-          <h1>Blue Print API</h1>
-          <p class="subtitle">Painel local · roteamento, pipeline e cotas</p>
+          <h1>ULTRON — Multi-Agent Orchestrator</h1>
+          <p class="subtitle">Orquestrador multiagente · voz, memória e Gates seguros</p>
         </div>
       </div>
       <div class="key-box">
@@ -151,13 +180,88 @@
     </header>
 
     <nav aria-label="Seções do painel">
-      <button type="button" data-tab="chat" aria-selected="true">1 · Chat Multi-IA</button>
-      <button type="button" data-tab="pipeline" aria-selected="false">2 · Pipeline &amp; aprovação</button>
-      <button type="button" data-tab="monitor" aria-selected="false">3 · Provedores &amp; cotas</button>
+      <button type="button" data-tab="hud" aria-selected="true">1 · HUD ULTRON</button>
+      <button type="button" data-tab="chat" aria-selected="false">2 · Chat Multi-IA</button>
+      <button type="button" data-tab="pipeline" aria-selected="false">3 · Pipeline &amp; aprovação</button>
+      <button type="button" data-tab="monitor" aria-selected="false">4 · Provedores &amp; cotas</button>
     </nav>
 
     <main>
-      <section id="tab-chat" class="panel" aria-labelledby="chat-title">
+      <section id="tab-hud" class="panel" aria-labelledby="hud-title">
+        <h2 id="hud-title">HUD ULTRON · Voz &amp; Conversa</h2>
+        <p class="panel-intro">Assistente técnico local com memória de sessão. Ações sensíveis só avançam após sua confirmação.</p>
+        <div class="hud-layout">
+          <div>
+            <div class="hud-core-wrap">
+              <div id="hud-core" class="hud-core" data-state="PRONTO" role="img" aria-label="ULTRON pronto">U</div>
+              <p id="hud-state" class="hud-state" aria-live="polite">PRONTO</p>
+            </div>
+            <div class="form-grid">
+              <label>Alias
+                <select id="hud-alias">
+                  <option value="assistente">assistente · ULTRON</option>
+                  <option value="jarvis">jarvis</option>
+                  <option value="local">local · Ollama</option>
+                  <option value="rapido">rapido · T2</option>
+                </select>
+              </label>
+              <label>Classe de dados
+                <select id="hud-class">
+                  <option value="public">public</option>
+                  <option value="internal" selected>internal</option>
+                  <option value="private">private</option>
+                </select>
+              </label>
+            </div>
+            <div class="hud-actions">
+              <button id="hud-mic" class="secondary" type="button">Push-to-talk</button>
+              <label><input id="hud-continuous" type="checkbox"> Modo contínuo</label>
+              <label><input id="hud-auto-send" type="checkbox" checked> Enviar ao parar</label>
+              <label><input id="hud-tts" type="checkbox" checked> Voz Ativa (TTS)</label>
+            </div>
+            <div class="form-grid">
+              <label>Voz
+                <input id="hud-voice" value="pt-BR-AntonioNeural" maxlength="128">
+              </label>
+              <label>Transcrição local alternativa
+                <input id="hud-audio-file" type="file" accept="audio/wav,audio/webm,audio/mpeg,.wav,.webm,.mp3">
+              </label>
+            </div>
+            <div class="actions">
+              <button id="hud-transcribe" class="secondary" type="button">Transcrever arquivo local</button>
+            </div>
+            <p id="hud-status" class="status-line" role="status">ULTRON pronto.</p>
+            <div id="hud-transcript" class="hud-transcript" aria-live="polite"></div>
+            <form id="hud-form">
+              <label for="hud-input">Mensagem para ULTRON</label>
+              <textarea id="hud-input" maxlength="50000" placeholder="Fale pelo microfone ou escreva sua mensagem..."></textarea>
+              <div class="actions">
+                <button id="hud-send" type="submit">Enviar para ULTRON</button>
+              </div>
+            </form>
+          </div>
+          <aside class="hud-sidebar" aria-label="Estado do assistente">
+            <section class="card">
+              <h3>IA ativa</h3>
+              <p id="hud-provider">Aguardando conversa.</p>
+            </section>
+            <section class="card">
+              <h3>Cotas ao vivo · RPM/RPD</h3>
+              <div id="hud-quotas"><p class="muted">Aguardando status.</p></div>
+            </section>
+            <section class="card">
+              <h3>Fatos aprovados na memória</h3>
+              <div id="hud-facts"><p class="muted">Nenhum fato carregado.</p></div>
+            </section>
+            <section class="card">
+              <h3>Ações aguardando sua decisão</h3>
+              <div id="hud-pending-actions" class="hud-pending"><p class="muted">Nenhuma ação pendente.</p></div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section id="tab-chat" class="panel" aria-labelledby="chat-title" hidden>
         <h2 id="chat-title">Chat Multi-IA</h2>
         <p class="panel-intro">O alias seleciona candidatos elegíveis; o Gateway faz o revezamento e aplica tier, classe de dados, cota e cooldown.</p>
         <form id="chat-form">
@@ -265,7 +369,7 @@
         <div id="runs-table" class="table-wrap"></div>
       </section>
     </main>
-    <footer>Execute a API localmente, de preferência vinculada a <code>127.0.0.1</code>. Classes de dados e tiers continuam sendo aplicados pelo Gateway.</footer>
+    <footer>ULTRON — Multi-Agent Orchestrator · Execute localmente em <code>127.0.0.1</code>. Classes de dados, tiers e Gates de segurança continuam obrigatórios.</footer>
   </div>
 
   <script>
@@ -304,17 +408,25 @@
       keyInput.value = savedKey();
       showStoredKeyHint();
       setStatus(document.getElementById("monitor-status"), "Chave da sessão atualizada.", "success");
+      if (savedKey()) {
+        loadHudHistory();
+        refreshHudStatus();
+      }
     });
 
-    async function apiRequest(path, options = {}) {
+    async function authorizedFetch(path, options = {}) {
       const key = savedKey();
       if (!key) throw new Error("Informe e salve a GATEWAY_API_KEY antes de chamar a API.");
       const headers = new Headers(options.headers || {});
       headers.set("Authorization", `Bearer ${key}`);
-      if (options.body && !headers.has("Content-Type")) {
+      if (typeof options.body === "string" && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
-      const response = await fetch(path, { ...options, headers });
+      return fetch(path, { ...options, headers });
+    }
+
+    async function apiRequest(path, options = {}) {
+      const response = await authorizedFetch(path, options);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(data.error?.message || `A API respondeu HTTP ${response.status}.`);
@@ -468,6 +580,353 @@
         button.disabled = false;
       }
     });
+
+    const HUD_SESSION_KEY = "ultron.sessionId";
+    const hudTranscript = document.getElementById("hud-transcript");
+    const hudInput = document.getElementById("hud-input");
+    let hudMemoryFacts = [];
+    let hudSessionId = sessionStorage.getItem(HUD_SESSION_KEY);
+    if (!hudSessionId) {
+      hudSessionId = window.crypto?.randomUUID
+        ? window.crypto.randomUUID()
+        : `ultron-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      sessionStorage.setItem(HUD_SESSION_KEY, hudSessionId);
+    }
+
+    function setHudState(state) {
+      document.getElementById("hud-state").textContent = state;
+      const core = document.getElementById("hud-core");
+      core.dataset.state = state;
+      core.setAttribute("aria-label", `ULTRON ${state.toLowerCase()}`);
+    }
+
+    function appendHudMessage(role, text) {
+      const item = document.createElement("article");
+      item.className = "hud-message";
+      const heading = document.createElement("strong");
+      heading.textContent = role === "user" ? "Você" : "ULTRON";
+      const content = document.createElement("p");
+      content.textContent = text;
+      item.append(heading, content);
+      hudTranscript.appendChild(item);
+      hudTranscript.scrollTop = hudTranscript.scrollHeight;
+    }
+
+    function renderHudFacts(facts) {
+      hudMemoryFacts = facts || [];
+      const container = document.getElementById("hud-facts");
+      container.replaceChildren();
+      if (!hudMemoryFacts.length) {
+        container.textContent = "Nenhum fato aprovado disponível para esta classe.";
+        return;
+      }
+      hudMemoryFacts.forEach((fact) => {
+        const item = document.createElement("p");
+        item.className = "hud-fact";
+        item.textContent = `${fact.category} · ${fact.key}: ${fact.value}`;
+        container.appendChild(item);
+      });
+    }
+
+    async function decideAssistantAction(action, approved, card) {
+      const buttons = card.querySelectorAll("button");
+      buttons.forEach((button) => { button.disabled = true; });
+      try {
+        const { data } = await apiRequest(
+          `/api/assistant/actions/${encodeURIComponent(action.action_id)}/confirm`,
+          {
+            method: "POST",
+            body: JSON.stringify({ approved }),
+          }
+        );
+        const result = data.action?.status || (approved ? "EXECUTADA" : "REJEITADA");
+        card.textContent = `${action.description} · ${result}`;
+        if (data.saved_fact) {
+          renderHudFacts([...hudMemoryFacts, data.saved_fact]);
+        }
+        if (data.pipeline_run) {
+          document.getElementById("hud-status").textContent =
+            `Pipeline ${data.pipeline_run.run_id}: ${data.pipeline_run.state}.`;
+        }
+      } catch (error) {
+        buttons.forEach((button) => { button.disabled = false; });
+        document.getElementById("hud-status").textContent = error.message;
+      }
+    }
+
+    function renderPendingActions(actions) {
+      const container = document.getElementById("hud-pending-actions");
+      container.replaceChildren();
+      if (!actions?.length) {
+        container.textContent = "Nenhuma ação pendente.";
+        return;
+      }
+      actions.forEach((action) => {
+        const card = document.createElement("article");
+        card.className = "hud-pending-card";
+        const description = document.createElement("p");
+        description.textContent = action.description;
+        const buttons = document.createElement("div");
+        buttons.className = "actions";
+        const approve = document.createElement("button");
+        approve.textContent = "Aprovar";
+        const reject = document.createElement("button");
+        reject.textContent = "Rejeitar";
+        reject.className = "danger";
+        approve.addEventListener("click", () => decideAssistantAction(action, true, card));
+        reject.addEventListener("click", () => decideAssistantAction(action, false, card));
+        buttons.append(approve, reject);
+        card.append(description, buttons);
+        container.appendChild(card);
+      });
+    }
+
+    async function refreshHudStatus() {
+      try {
+        const { data } = await apiRequest("/api/dashboard/status");
+        const providers = data.providers || [];
+        const quotaPanel = document.getElementById("hud-quotas");
+        quotaPanel.replaceChildren();
+        providers.forEach((provider) => {
+          const item = document.createElement("p");
+          item.className = "hud-provider";
+          item.textContent = `${provider.provider} · ${provider.status} · RPM ${
+            provider.quota?.requests_per_minute?.remaining ?? "—"
+          } · RPD ${provider.quota?.requests_per_day?.remaining ?? "—"}`;
+          quotaPanel.appendChild(item);
+        });
+      } catch (error) {
+        document.getElementById("hud-quotas").textContent = error.message;
+      }
+    }
+
+    async function loadHudHistory() {
+      if (!savedKey()) return;
+      try {
+        const { data } = await apiRequest(
+          `/api/assistant/sessions/${encodeURIComponent(hudSessionId)}`
+        );
+        hudTranscript.replaceChildren();
+        (data.messages || []).forEach((message) => {
+          if (message.role === "user" || message.role === "assistant") {
+            appendHudMessage(message.role, message.content);
+          }
+        });
+      } catch (error) {
+        document.getElementById("hud-status").textContent = error.message;
+      }
+    }
+
+    function speakInBrowser(text) {
+      if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+        setHudState("PRONTO");
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "pt-BR";
+      const voiceName = document.getElementById("hud-voice").value.trim();
+      const voices = window.speechSynthesis.getVoices();
+      utterance.voice = voices.find((voice) => voice.name === voiceName)
+        || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt-br"))
+        || null;
+      utterance.onend = () => setHudState("PRONTO");
+      utterance.onerror = () => setHudState("PRONTO");
+      window.speechSynthesis.speak(utterance);
+    }
+
+    async function speakResponse(text) {
+      if (!document.getElementById("hud-tts").checked) return;
+      setHudState("FALANDO");
+      try {
+        const response = await authorizedFetch("/api/voice/speak", {
+          method: "POST",
+          body: JSON.stringify({
+            text,
+            voice: document.getElementById("hud-voice").value.trim(),
+            data_class: document.getElementById("hud-class").value,
+          }),
+        });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error.fallback || error.error?.message || "TTS remoto indisponível.");
+        }
+        const audioUrl = URL.createObjectURL(await response.blob());
+        const audio = new Audio(audioUrl);
+        audio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          setHudState("PRONTO");
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(audioUrl);
+          speakInBrowser(text);
+        };
+        await audio.play();
+      } catch {
+        speakInBrowser(text);
+        document.getElementById("hud-status").textContent =
+          "TTS do servidor indisponível; usando voz local do navegador.";
+      }
+    }
+
+    async function sendAssistantMessage(message) {
+      const normalized = message.trim();
+      if (!normalized) return;
+      appendHudMessage("user", normalized);
+      setHudState("PROCESSANDO");
+      document.getElementById("hud-send").disabled = true;
+      document.getElementById("hud-status").textContent = "ULTRON está processando...";
+      try {
+        const { data } = await apiRequest("/api/assistant/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            session_id: hudSessionId,
+            message: normalized,
+            alias: document.getElementById("hud-alias").value,
+            data_class: document.getElementById("hud-class").value,
+          }),
+        });
+        appendHudMessage("assistant", data.message);
+        document.getElementById("hud-provider").textContent =
+          `${data.provider_used || "provedor desconhecido"} · ${data.model_used || "modelo desconhecido"}`;
+        const tools = data.tools_executed || [];
+        if (tools.length) {
+          document.getElementById("hud-status").textContent =
+            `Ferramentas: ${tools.map((tool) => `${tool.tool_name} (${tool.status})`).join(", ")}`;
+        } else {
+          document.getElementById("hud-status").textContent = "Resposta recebida.";
+        }
+        renderHudFacts(data.memory_facts || []);
+        renderPendingActions(data.pending_actions || []);
+        setHudState("PRONTO");
+        await refreshHudStatus();
+        await speakResponse(data.message);
+      } catch (error) {
+        document.getElementById("hud-status").textContent = error.message;
+        setHudState("PRONTO");
+      } finally {
+        document.getElementById("hud-send").disabled = false;
+      }
+    }
+
+    document.getElementById("hud-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const message = hudInput.value;
+      hudInput.value = "";
+      await sendAssistantMessage(message);
+    });
+
+    let recognition = null;
+    let microphoneActive = false;
+    let continuousListening = false;
+    let pushToTalkTranscript = "";
+    document.getElementById("hud-mic").addEventListener("click", () => {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Recognition) {
+        document.getElementById("hud-status").textContent =
+          "SpeechRecognition não está disponível neste navegador; use o arquivo de áudio local.";
+        return;
+      }
+      if (microphoneActive) {
+        microphoneActive = false;
+        continuousListening = false;
+        recognition.stop();
+        return;
+      }
+      recognition = new Recognition();
+      const privateClass = document.getElementById("hud-class").value === "private";
+      if (privateClass) {
+        if (!("processLocally" in recognition)) {
+          document.getElementById("hud-status").textContent =
+            "Para dados private, este navegador não confirma STT local. Use arquivo com faster-whisper local.";
+          return;
+        }
+        recognition.processLocally = true;
+      }
+      continuousListening = document.getElementById("hud-continuous").checked;
+      recognition.lang = "pt-BR";
+      recognition.continuous = continuousListening;
+      recognition.interimResults = true;
+      pushToTalkTranscript = "";
+      recognition.onstart = () => {
+        microphoneActive = true;
+        document.getElementById("hud-mic").textContent = "Parar microfone";
+        setHudState("ESCUTANDO");
+      };
+      recognition.onresult = (event) => {
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          if (!result.isFinal) continue;
+          const transcript = result[0].transcript.trim();
+          if (continuousListening && document.getElementById("hud-auto-send").checked) {
+            sendAssistantMessage(transcript);
+          } else if (continuousListening) {
+            hudInput.value = `${hudInput.value} ${transcript}`.trim();
+          } else {
+            pushToTalkTranscript = `${pushToTalkTranscript} ${transcript}`.trim();
+          }
+        }
+      };
+      recognition.onerror = (event) => {
+        document.getElementById("hud-status").textContent =
+          `Microfone: ${event.error || "falha de reconhecimento"}.`;
+      };
+      recognition.onend = () => {
+        if (continuousListening && microphoneActive) {
+          window.setTimeout(() => {
+            if (microphoneActive) recognition.start();
+          }, 250);
+          return;
+        }
+        microphoneActive = false;
+        document.getElementById("hud-mic").textContent = "Push-to-talk";
+        setHudState("PRONTO");
+        if (pushToTalkTranscript) {
+          if (document.getElementById("hud-auto-send").checked) {
+            sendAssistantMessage(pushToTalkTranscript);
+          } else {
+            hudInput.value = `${hudInput.value} ${pushToTalkTranscript}`.trim();
+          }
+        }
+      };
+      try {
+        recognition.start();
+      } catch (error) {
+        document.getElementById("hud-status").textContent =
+          error.message || "Não foi possível iniciar o microfone.";
+      }
+    });
+
+    document.getElementById("hud-transcribe").addEventListener("click", async () => {
+      const file = document.getElementById("hud-audio-file").files[0];
+      if (!file) {
+        document.getElementById("hud-status").textContent = "Selecione um WAV, WEBM ou MP3 curto.";
+        return;
+      }
+      const form = new FormData();
+      form.append("audio", file, file.name);
+      setHudState("PROCESSANDO");
+      try {
+        const response = await authorizedFetch("/api/voice/transcribe", {
+          method: "POST",
+          body: form,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.fallback || data.error?.message || "STT local indisponível.");
+        hudInput.value = data.text || "";
+        document.getElementById("hud-status").textContent =
+          "Áudio transcrito localmente. Revise e envie a mensagem.";
+        setHudState("PRONTO");
+      } catch (error) {
+        document.getElementById("hud-status").textContent = error.message;
+        setHudState("PRONTO");
+      }
+    });
+
+    if (savedKey()) {
+      loadHudHistory();
+      refreshHudStatus();
+    }
 
     function appendCard(container, title, body, className = "") {
       const card = document.createElement("article");

@@ -91,10 +91,11 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 
 ### ADR-010 — Zero Custo em Voz
 
-- Status: aprovada como diretriz arquitetural para planejamento da Fase 6; implementação pendente dos Blocos 1 e 2.
+- Status: aprovada e implementada no FASE 6 — BLOCO 2.
 - STT e TTS usam exclusivamente soluções locais/offline ou alternativas gratuitas sem cobrança por token, compatíveis com Windows 11. Candidatos: `faster-whisper`, `piper-tts`, Web Speech API e `edge-tts`.
 - Gratuidade não significa processamento local. Opções remotas exigem transparência e classe de dados elegível; conteúdo `private` só pode ser processado localmente e deve falhar fechado quando não houver opção segura.
 - Áudio e transcrições não devem ser incluídos em logs; arquivos de áudio temporários devem ser removidos após sucesso ou falha.
+- Implementação: `VOICE_TTS_ENGINE` aceita `edge_tts`/`browser`, `VOICE_TTS_NAME` define a voz e `VOICE_STT_ENGINE` aceita `browser`/`faster_whisper`. Edge TTS é opcional e recebe somente texto `public`; respostas de outra classe usam `speechSynthesis` do navegador. Backend faster-whisper é opcional, CPU/local-files-only, sem download de modelo, e falha claramente quando pacote ou modelo local não existe. MP3/áudio de upload é temporário e removido ao concluir.
 
 ### ADR-011 — Memória com Privacidade
 
@@ -114,6 +115,7 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 
 ### ADR-013 — Interface HUD Modular
 
-- Status: aprovada como diretriz arquitetural opcional para planejamento da Fase 6; implementação pendente do Bloco 2.
+- Status: aprovada e implementada no FASE 6 — BLOCO 2.
 - `/ui` poderá oferecer um painel HUD com controles separados de microfone e áudio, estado da conversa, modelo/provedor ativo e histórico da sessão.
 - A UI apresenta estado e solicita confirmação, mas roteamento, autorização, memória e execução permanecem no backend. O modo HUD não deve remover nem enfraquecer os controles atuais.
+- Implementação: aba principal HUD ULTRON com estados animados, Web Speech Recognition em `pt-BR`, push-to-talk/contínuo, envio automático opcional, resposta falada com fallback local, estado de provedor/cotas, fatos aprovados e cartões de confirmação/rejeição. O CLI oferece `ultron`/`assistant` e pede confirmação `[s/N]` para ações pendentes.
