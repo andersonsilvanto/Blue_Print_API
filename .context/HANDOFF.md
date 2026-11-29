@@ -2,14 +2,15 @@
 
 ## Estado atual
 
-- Bloco 7 implementado e validado na raiz oficial `E:\blueprint\Blue_Print_API`.
-- Gateway do Bloco 6, incluindo streaming SSE, tools e integração Cline, concluído; o reteste real respondeu `200 OK`.
+- **Fase 1 concluída em 100%** na raiz oficial `E:\blueprint\Blue_Print_API`; Bloco 9 é o bloco atual/final.
+- Streaming SSE e tool calling compatíveis com o formato OpenAI/Cline; o reteste real anterior respondeu `200 OK`.
+- O Bloco 8 remove registros expirados no startup, com retenção padrão de 30 dias e falha de limpeza sem derrubar a API.
 - Telemetria operacional em SQLite registra apenas metadados; prompts e respostas não são persistidos.
-- Nenhum commit foi criado.
+- Este handoff registra a validação do checkpoint Git de fechamento da Fase 1.
 
 ## Concluído nesta raiz
 
-- Checkpoint histórico anterior registrado no contexto: `9671b25` e `a0840db` (nenhum commit criado nesta tarefa).
+- Checkpoint histórico anterior registrado no contexto: `9671b25` e `a0840db`.
 - Blocos 1–3 tinham ambiente virtual Python 3.15.2, dependências e validação Ollama prévia.
 - Bloco 4 criado nesta cópia: `/health` com autenticação Bearer.
 - `GET /v1/models` lista os aliases declarados em `config/models.yaml`.
@@ -34,7 +35,7 @@
 
 ## Validação
 
-- Validação deste bloco: `pytest -q` — 39 passaram; `ruff check .` — sem erros; `pip check` — nenhum requisito quebrado.
+- Validação do checkpoint: `.venv\Scripts\python.exe -m pytest -q` — 44 passaram; `ruff check .` — sem erros; `pip check` — nenhum requisito quebrado.
 - Ambiente em Python 3.15.2 x64; dependências de `requirements-dev.lock` instaladas.
 - Cline enviou `POST /v1/chat/completions`, recebeu HTTP 400; o diagnóstico temporário identificou `reasoning_effort`, `stream_options`, `tool_choice` e `tools`. A instrumentação foi removida após capturar os nomes; valores, prompts e chaves não foram registrados.
 - Reteste real do Cline realizado com sucesso em 2026-11-28 (`200 OK` confirmado no Uvicorn); `reasoning_effort` é omitido ao usar Ollama.
@@ -42,14 +43,16 @@
 
 ## Próximo passo e pendências
 
-- Definir e aprovar prazo de retenção/exclusão automática da telemetria; até lá, a exclusão é manual removendo `data/telemetry.sqlite3` com o gateway parado.
-- O Bloco 7 está concluído e validado; não foi feito teste real de provedor nesta tarefa.
+- Definir escopo da Fase 2.
+- O purge é executado no startup; não existe limpeza recorrente enquanto o processo está ativo nem rotação/compactação física do arquivo SQLite.
+- O Bloco 9 foi testado com LiteLLM mockado; o reteste real do Cline de 2026-11-28 está registrado acima.
 - Campos adicionais ainda não aprovados (`top_p`, `n`, `stop`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`, `seed`) continuam rejeitados até decisão explícita.
 - Decidir se as mudanças exigem Documento Principal v3.2; não criar essa versão sem aprovação.
+- `docs/DOCUMENTO_PRINCIPAL.md` não existe nesta cópia; as decisões vigentes foram seguidas conforme `.context/DECISOES.md` e o PDF consolidado v3.1.
 - Suporte oficial do LiteLLM e demais dependências ao Python 3.15.2 não confirmado.
 
 ## Restrições
 
 - Não ler/exibir `.env`.
 - `C:\Users\anderson\Documents\Blue_Print_API` está fora do projeto e não foi acessada.
-- Nenhum commit foi criado.
+- Não executar push do checkpoint sem confirmação explícita do responsável.

@@ -1,8 +1,9 @@
 {
   "fase": "Fase 1",
-  "bloco_atual": "FASE1-BLOCO8",
-  "status": "bloco8_implementado_validado",
-  "proximo_passo": "Definir escopo do proximo bloco da Fase 1",
+  "bloco_atual": "FASE1-BLOCO9",
+  "status": "fase1_100_porcento_concluida",
+  "progresso_percentual": 100,
+  "proximo_passo": "Definir escopo da Fase 2",
   "raiz_oficial": "E:\\blueprint\\Blue_Print_API",
   "python": "3.15.2",
   "venv": ".venv",
@@ -15,6 +16,9 @@
     "Dados privados so podem usar Ollama com URL HTTP(S) loopback valida; sem fallback remoto",
     "Classe de dados ausente ou invalida e tratada como private",
     "Retencao de telemetria configuravel por TELEMETRY_RETENTION_DAYS (padrao: 30 dias) com limpeza automatica na inicializacao",
+    "Streaming SSE segue o formato OpenAI e termina com data: [DONE]",
+    "Tool calling preserva tools, tool_choice e tool_calls sem persistir argumentos na telemetria",
+    "Falha do Ollama para dados private nao faz fallback para provedor remoto",
     "pytest, ruff check e pip check passam",
     "Prompts e respostas nao aparecem no banco nem em logs"
   ],
@@ -57,14 +61,15 @@
     "Verificar se as alteracoes acumuladas exigem Documento Principal v3.2"
   ],
   "evidencias": {
-    "pytest": "41 passed",
+    "pytest": "44 passed",
     "ruff": "All checks passed",
     "pip_check": "No broken requirements found",
     "python_runtime": "Python 3.15.2 x64 installed at C:\\Python315; project .venv recreated",
-    "current_validation": "41 passed; ruff check . passed; pip check clean; /health smoke test returned HTTP 200",
+    "current_validation": "44 passed; ruff check . passed; pip check clean",
     "ollama_local": "llama3.1:8b installed (4.9 GB), local generation returned OLLAMA_OK",
     "cline_retest": "HTTP 200 confirmed in Uvicorn on 2026-11-28",
-    "telemetry_database": "data/telemetry.sqlite3; fixed allowlist schema; ignored by Git; expired records purged at startup using TELEMETRY_RETENTION_DAYS (default 30)",
+    "telemetry_database": "data/telemetry.sqlite3; fixed allowlist schema; ignored by Git; expiry purge at startup (default 30 days); SSE and tool arguments are not persisted",
+    "cline_compatibility": "SSE, tools/tool_choice and OpenAI tool_calls covered with mocked LiteLLM; auth and minimum tier gate provider calls; private Ollama failure returns sanitized 503 without remote fallback",
     "telemetry_privacy": "No prompt/response fields; initialization failure blocks provider call",
     "private_routing": "Only Ollama at valid HTTP(S) loopback; unavailable/ineligible routes fail closed"
   }

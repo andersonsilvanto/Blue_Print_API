@@ -134,8 +134,9 @@ gravados.
 O registro inicial precisa ser gravado antes de chamar o provedor; se o SQLite estiver
 indisponível ou seu esquema não for reconhecido, a chamada falha explicitamente sem
 contatar o provedor. O arquivo fica dentro do projeto e é ignorado pelo Git. Não há
-expiração automática: para excluir os registros, pare o gateway e remova
-`data/telemetry.sqlite3`.
+conteúdo de prompts, respostas ou argumentos de tools no esquema. Registros que
+ultrapassam `TELEMETRY_RETENTION_DAYS` (30 dias por padrão) são removidos durante a
+inicialização; não há limpeza periódica enquanto o processo permanece ativo.
 
 Classe de dados ausente ou inválida é tratada como `private`. Dados privados só podem
 ser roteados a Ollama em endereço HTTP(S) loopback válido; sem candidato elegível, o
@@ -156,9 +157,9 @@ Todas as rotas protegidas exigem o cabeçalho de autorização HTTP Bearer:
   }
   ```
 
-### 2. Chat Completions (Em Breve / Roteamento Ativo)
+### 2. Chat Completions (OpenAI-compatible)
 - **Rota**: `POST /v1/chat/completions` (conforme especificação LiteLLM/OpenAI integrada em `app/main.py`)
-- **Descrição**: Encaminha requisições de chat para o provedor adequado com base no alias de modelo solicitado (`model`), classe de dados (`data_class`) e nível de serviço exigido.
+- **Descrição**: Encaminha requisições síncronas ou em streaming SSE conforme alias, classe de dados e tier. Preserva `tools`, `tool_choice` e `tool_calls`; a API encaminha as ferramentas ao modelo, mas não as executa.
 
 ---
 

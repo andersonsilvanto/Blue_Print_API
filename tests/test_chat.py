@@ -118,7 +118,11 @@ def test_missing_or_invalid_data_class_is_private(
 @pytest.mark.parametrize("alias", ["rapido", "raciocinio"])
 def test_alias_without_eligible_candidate_returns_503(
     alias: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    completion = Mock()
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
     response = client.post(
         "/v1/chat/completions",
         headers=AUTH_HEADERS,
@@ -127,6 +131,43 @@ def test_alias_without_eligible_candidate_returns_503(
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "model_unavailable"
+    completion.assert_not_called()
+
+
+def test_streaming_rejects_candidate_below_minimum_tier_before_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = ModelsConfig(
+        aliases={"local": AliasConfig(min_tier="T2", candidates=["ollama"])},
+        providers={
+            "ollama": ProviderConfig(
+                provider="ollama",
+                model="llama3.1:8b",
+                base_url="http://127.0.0.1:11434",
+                tier="T3",
+                data_classes=["public"],
+                enabled=True,
+            )
+        },
+    )
+    completion = Mock()
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+    app.dependency_overrides[load_models_config] = lambda: config
+
+    try:
+        response = client.post(
+            "/v1/chat/completions",
+            headers={**AUTH_HEADERS, "X-Data-Class": "public"},
+            json={**CHAT_BODY, "stream": True},
+        )
+    finally:
+        app.dependency_overrides.pop(load_models_config, None)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "model_unavailable"
+    assert response.headers["content-type"].startswith("application/json")
+    assert "[DONE]" not in response.text
+    completion.assert_not_called()
 
 
 def test_chat_calls_litellm_with_local_model_and_no_streaming(
@@ -322,12 +363,21 @@ def test_provider_failure_returns_sanitized_error_without_echoing_content(
     assert secret_prompt not in str(record)
 
 
-def test_chat_endpoints_require_authentication() -> None:
+def test_chat_endpoints_require_authentication(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    completion = Mock()
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+
     models_response = client.get("/v1/models")
-    chat_response = client.post("/v1/chat/completions", json=CHAT_BODY)
+    chat_response = client.post(
+        "/v1/chat/completions",
+        json={**CHAT_BODY, "stream": True},
+    )
 
     assert models_response.status_code == 401
     assert chat_response.status_code == 401
+    completion.assert_not_called()
 
 
 def test_chat_endpoints_reject_invalid_authentication() -> None:
@@ -470,6 +520,73 @@ def test_private_request_never_calls_remote_provider(
     completion.assert_not_called()
 
 
+def test_private_stream_does_not_fallback_when_ollama_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    config = ModelsConfig(
+        aliases={
+            "local": AliasConfig(
+                min_tier="T3",
+                candidates=["ollama", "remote"],
+            )
+        },
+        providers={
+            "ollama": ProviderConfig(
+                provider="ollama",
+                model="llama3.1:8b",
+                base_url="http://127.0.0.1:11434",
+                tier="T3",
+                data_classes=["private"],
+                enabled=True,
+            ),
+            "remote": ProviderConfig(
+                provider="openai",
+                model="remote-model",
+                base_url="https://provider.invalid",
+                tier="T1",
+                data_classes=["private"],
+                enabled=True,
+            ),
+        },
+    )
+    completion = Mock(
+        side_effect=litellm.exceptions.APIConnectionError(
+            message="Ollama is unavailable",
+            llm_provider="ollama",
+            model="llama3.1:8b",
+        )
+    )
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+    app.dependency_overrides[load_models_config] = lambda: config
+
+    try:
+        response = client.post(
+            "/v1/chat/completions",
+            headers={**AUTH_HEADERS, "X-Data-Class": "private"},
+            json={**CHAT_BODY, "stream": True},
+        )
+    finally:
+        app.dependency_overrides.pop(load_models_config, None)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "provider_unavailable"
+    assert response.headers["content-type"].startswith("application/json")
+    assert "[DONE]" not in response.text
+    completion.assert_called_once()
+    options = completion.call_args.kwargs
+    assert options["model"] == "ollama/llama3.1:8b"
+    assert options["stream"] is True
+
+    record = read_telemetry(tmp_path / "telemetry.sqlite3")[0]
+    assert record["provider"] == "ollama"
+    assert record["model"] == "llama3.1:8b"
+    assert record["alias"] == "local"
+    assert record["data_class"] == "private"
+    assert record["status"] == "error"
+    assert record["error_code"] == "provider_unavailable"
+
+
 def test_telemetry_failure_blocks_provider_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -602,6 +719,61 @@ def test_chat_forwards_cline_tool_fields_and_tool_history(
     assert "stream_options" not in options
 
 
+def test_chat_returns_provider_tool_calls_in_openai_format(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    tool_call = {
+        "id": "call-result",
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"tool-argument-secret\"}",
+        },
+    }
+    completion = Mock(
+        return_value={
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [tool_call],
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        }
+    )
+    monkeypatch.setattr("app.main.litellm.completion", completion)
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "parameters": {"type": "object"},
+            },
+        }
+    ]
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={**CHAT_BODY, "tools": tools, "tool_choice": "auto"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["tool_calls"] == [tool_call]
+    options = completion.call_args.kwargs
+    assert options["model"] == "ollama_chat/llama3.1:8b"
+    assert options["tools"] == tools
+    assert options["tool_choice"] == "auto"
+    assert b"tool-argument-secret" not in (
+        tmp_path / "telemetry.sqlite3"
+    ).read_bytes()
+
+
 def test_cline_streaming_emits_openai_sse_chunks(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -631,7 +803,7 @@ def test_cline_streaming_emits_openai_sse_chunks(
                                 "type": "function",
                                 "function": {
                                     "name": "read_file",
-                                    "arguments": "{\"path\":",
+                                    "arguments": "{\"path\":\"tool-argument-secret\"}",
                                 },
                             }
                         ]
@@ -696,12 +868,18 @@ def test_cline_streaming_emits_openai_sse_chunks(
     database_path = tmp_path / "telemetry.sqlite3"
     record = read_telemetry(database_path)[0]
     assert record["status"] == "success"
+    assert record["provider"] == "ollama"
+    assert record["model"] == "llama3.1:8b"
+    assert record["alias"] == "local"
+    assert record["data_class"] == "private"
+    assert record["latency_ms"] >= 0
     assert record["prompt_tokens"] == 2
     assert record["completion_tokens"] == 3
     assert record["total_tokens"] == 5
     database_bytes = database_path.read_bytes()
     assert b"stream-prompt-secret" not in database_bytes
     assert b"stream-response-secret" not in database_bytes
+    assert b"tool-argument-secret" not in database_bytes
 
 
 def test_streaming_provider_error_is_sanitized_and_ends_with_done(
