@@ -127,12 +127,15 @@
 
 ## Próximo passo e pendências
 
-- Revisar o staging e criar o commit solicitado para toda a Fase 5. Não executar `git push` sem confirmação explícita.
+- FASE 5 — Blocos 1 e 2 foram consolidados no commit `389dedb` e enviados para `origin/main` após confirmação explícita.
+- FASE 6 — BLOCO 6.0 (especificação arquitetural, ADRs e contratos) concluído em `docs/Adendo_Fase6_Assistente_Voz_v3_3.pdf`, com versão editável em `docs/ADENDO_FASE6_ASSISTENTE_VOZ_v3_3.md`.
+- Próximo passo técnico: **FASE 6 — BLOCO 6.1 (Memória Conversacional e Persona)**. Implementar primeiro os contratos Pydantic definidos na especificação; depois avançar para persistência e injeção controlada de memória, sem ampliar permissões de execução ou roteamento.
+- O Bloco 6.0 foi somente documental; nenhum arquivo Python foi alterado.
 - O purge é executado no startup; não existe limpeza recorrente enquanto o processo está ativo nem rotação/compactação física do arquivo SQLite.
 - O Bloco 9 foi testado com LiteLLM mockado; o reteste real do Cline de 2026-11-28 está registrado acima.
 - Campos adicionais ainda não aprovados (`top_p`, `n`, `stop`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`, `seed`) continuam rejeitados até decisão explícita.
-- Decidir se as mudanças exigem Documento Principal v3.2; não criar essa versão sem aprovação.
-- `docs/DOCUMENTO_PRINCIPAL.md` não existe nesta cópia; as decisões vigentes foram seguidas conforme `.context/DECISOES.md` e o PDF consolidado v3.1.
+- O Documento Consolidado v3.2 é a referência normativa vigente; o adendo v3.3 documenta o planejamento da Fase 6 sem substituir a v3.2.
+- `docs/DOCUMENTO_PRINCIPAL.md` não existe nesta cópia; consultar `.context/DECISOES.md`, o Documento Consolidado v3.2 e o adendo da Fase 6.
 - Suporte oficial do LiteLLM e demais dependências ao Python 3.15.2 não confirmado.
 
 ## Restrições

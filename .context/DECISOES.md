@@ -26,7 +26,7 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 - Status: aprovada pelo responsável em 2026-11-21; substitui somente a decisão anterior sobre o caminho físico da raiz.
 - Raiz oficial: `E:\blueprint\Blue_Print_API` (confirmada pelo responsável em 2026-11-27; substitui o caminho anterior).
 - `C:\Users\anderson\Documents\Blue_Print_API` fica fora do projeto e não deve ser usada nem alterada.
-- O PDF oficial é `docs/Documento_Consolidado_Orquestradora_Multiagente_v3_1.pdf` nesta raiz.
+- O documento consolidado vigente é `docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf`; a v3.1 permanece como referência histórica.
 
 ### ADR-002 — Transporte da classe de dados
 
@@ -44,6 +44,7 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 - Status: aprovada pelo responsável em 2026-11-21.
 - Usar somente Ollama local com `llama3.1:8b`, classificado como T3; provedores de nuvem desativados.
 - Aliases `rapido` e `raciocinio` não possuem candidatos elegíveis nesta configuração e retornam HTTP 503; não fazer downgrade de tier.
+- Vigência: decisão original do MVP, superada na configuração da Fase 5 — Bloco 1. O pool atual está em `config/models.yaml`, com candidatos cloud condicionados a credenciais e classe `public`, além de candidatos Ollama locais; dados `private` continuam restritos a Ollama loopback.
 
 ### ADR-005 — Endpoints e conteúdo de logs do Bloco 5
 
@@ -87,3 +88,30 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 - `reasoning_effort` é validado e encaminhado ao LiteLLM local.
 - Erros antes de iniciar a resposta mantêm o formato JSON OpenAI-compatible; falhas após o início do stream emitem erro SSE sanitizado. Nenhum prompt, resposta ou chave é registrado.
 - Esta ADR substitui a rejeição de streaming da ADR-005 apenas para as solicitações compatíveis descritas acima; as regras de privacidade, autenticação e roteamento da ADR-005 permanecem vigentes.
+
+### ADR-010 — Zero Custo em Voz
+
+- Status: aprovada como diretriz arquitetural para planejamento da Fase 6; implementação pendente dos Blocos 1 e 2.
+- STT e TTS usam exclusivamente soluções locais/offline ou alternativas gratuitas sem cobrança por token, compatíveis com Windows 11. Candidatos: `faster-whisper`, `piper-tts`, Web Speech API e `edge-tts`.
+- Gratuidade não significa processamento local. Opções remotas exigem transparência e classe de dados elegível; conteúdo `private` só pode ser processado localmente e deve falhar fechado quando não houver opção segura.
+- Áudio e transcrições não devem ser incluídos em logs; arquivos de áudio temporários devem ser removidos após sucesso ou falha.
+
+### ADR-011 — Memória com Privacidade
+
+- Status: aprovada como diretriz arquitetural para planejamento da Fase 6; implementação pendente do Bloco 1.
+- Memória de curto prazo corresponde à sessão ativa persistida em SQLite local, com retenção configurável e operação explícita para apagar a sessão.
+- Memória de longo prazo contém somente fatos/preferências mínimos, sanitizados e aprovados pelo usuário, mantidos em `.context/memory/` e revisáveis/removíveis.
+- Conteúdo `private` — mensagens, áudio, transcrições ou fatos — nunca é enviado a provedores externos. Contexto injetado deve ser mínimo e passar pelas políticas do Gateway.
+
+### ADR-012 — Ações Controladas
+
+- Status: aprovada como diretriz arquitetural para planejamento da Fase 6; implementação pendente.
+- Consultas de leitura autorizadas (status do sistema/provedores, hora/data e contexto em allowlist) podem ser invocadas automaticamente.
+- Alterar arquivos, executar comandos ou acessar recursos sensíveis exige confirmação explícita, por clique ou comando de voz confirmado, vinculada à ação apresentada.
+- Falha ou ambiguidade na confirmação não autoriza a ação. O assistente não executa código gerado automaticamente nem contorna autenticação, escopo ou aprovações existentes.
+
+### ADR-013 — Interface HUD Modular
+
+- Status: aprovada como diretriz arquitetural opcional para planejamento da Fase 6; implementação pendente do Bloco 2.
+- `/ui` poderá oferecer um painel HUD com controles separados de microfone e áudio, estado da conversa, modelo/provedor ativo e histórico da sessão.
+- A UI apresenta estado e solicita confirmação, mas roteamento, autorização, memória e execução permanecem no backend. O modo HUD não deve remover nem enfraquecer os controles atuais.
