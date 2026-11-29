@@ -1,15 +1,15 @@
 {
   "fase": "Fase 6",
-  "bloco_atual": "FASE6-BLOCO2",
-  "status": "fase6_bloco2_concluido_commit_local_pendente_push",
+  "bloco_atual": "FASE6-CONCLUIDA",
+  "status": "fase6_concluida_visualizador_commit_local_pendente_push",
   "progresso_percentual": 100,
   "unidade_progresso": "bloco_atual",
-  "proximo_passo": "Aguardar confirmacao antes de executar git push",
+  "proximo_passo": "Aguardar confirmacao antes de executar git push origin main",
   "raiz_oficial": "E:\\blueprint\\Blue_Print_API",
   "python": "3.15.2",
   "venv": ".venv",
-  "commit_base": "8a6c12a",
-  "commit_solicitado": "feat: complete Fase 6 (ULTRON persona, bidirectional voice endpoints, HUD UI and CLI assistant)",
+  "commit_base": "3330b33",
+  "commit_solicitado": "feat: add ULTRON reactive audio HUD visualizer, update README and finalize Fase 6",
   "criterios": [
     "SQLite grava timestamp, provider, model, alias, data_class, tipo de tarefa, latencia, status, tentativas e codigo de erro",
     "Contagens de tokens sao registradas apenas quando fornecidas pelo provedor",
@@ -84,6 +84,11 @@
     "POST /api/voice/transcribe autenticado, aceita WAV/WEBM/MP3 ate 10 MB e remove temporario",
     "HUD ULTRON tem push-to-talk, modo continuo, TTS, estado de provedor/cotas, fatos e confirmacao de acoes",
     "CLI ultron/assistant mantem sessao e exige confirmacao [s/N] de acoes pendentes",
+    "Canvas HUD desenha aneis concentricos, nucleo luminoso e barras radiais na paleta por estado",
+    "Audio MP3 e microfone autorizado alimentam AudioContext/AnalyserNode FFT 128 para visualizacao em tempo real",
+    "speechSynthesis e repouso usam modulacao sintetica e retornam suavemente ao pulso lento",
+    "HUD oferece estados acessiveis, botao central Falar com ULTRON e interrupcao imediata da fala",
+    "README e contexto documentam HUD, CLI, launcher, memoria em camadas, ferramentas aprovadas e failover",
     "pytest, ruff check . e pip check passam na Fase 6 Bloco 2",
     "pytest, ruff check e pip check passam"
   ],
@@ -147,7 +152,8 @@
     "app/assistant/voice.py",
     "tests/test_assistant_memory.py",
     "tests/test_assistant_voice_hud.py",
-    "requirements-dev.lock"
+    "requirements-dev.lock",
+    ".context/activeContext.md"
   ],
   "arquivos_permitidos": [
     "app/main.py",
@@ -193,7 +199,8 @@
     "tests/test_cli_launcher.py",
     "docs/INDEX.md",
     "docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf",
-    ".gitignore"
+    ".gitignore",
+    "tests/test_assistant_voice_hud.py"
   ],
   "duvidas": [
     "Suporte oficial das dependencias ao Python 3.15.2 nao confirmado",
@@ -241,6 +248,7 @@
     "fase5_document_organization": "v3.2 PDF exists at docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf; docs/INDEX.md names it current; no PDF files found in repository root; historical docs duplicate preserved",
     "fase5_complete_validation": "103 tests passed; ruff check . passed; pip check clean; PowerShell parser, CLI help, JSON/YAML and git diff --check passed",
     "fase6_bloco1_validation": "112 tests passed; ruff check . passed; pip check clean; estado.json valid; git diff --check passed",
-    "fase6_bloco2_validation": "122 tests passed; ruff check . passed; pip check clean; estado.json valid; git diff --check passed"
+    "fase6_bloco2_validation": "122 tests passed; ruff check . passed; pip check clean; estado.json valid; git diff --check passed",
+    "fase6_visualizer_validation": "pending"
   }
 }

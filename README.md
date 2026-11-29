@@ -135,6 +135,9 @@ Blue_Print_API/
    TELEMETRY_RETENTION_DAYS=30
    ASSISTANT_MEMORY_WINDOW_MESSAGES=12
    ASSISTANT_MEMORY_RETENTION_DAYS=30
+   VOICE_TTS_ENGINE=edge_tts
+   VOICE_TTS_NAME=pt-BR-AntonioNeural
+   VOICE_STT_ENGINE=browser
    PROVIDER_MAX_ATTEMPTS=3
    PROVIDER_FAILURE_THRESHOLD=3
    PROVIDER_COOLDOWN_SECONDS=30
@@ -167,6 +170,10 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 Abra `http://127.0.0.1:8000/ui` para usar o painel visual local; `/` redireciona para a mesma interface. A página é HTML/CSS/JavaScript autocontida e não requer Node/npm. A própria página não exige token; APIs continuam protegidas e o painel guarda `GATEWAY_API_KEY` apenas em `sessionStorage` durante a sessão do navegador. Mantenha o servidor vinculado a loopback ao usar essa interface.
 
+No **HUD ULTRON**, o canvas central desenha anéis e ondas radiais reativos ao espectro real (`AudioContext`/`AnalyserNode`, FFT 128) do áudio reproduzido e da entrada do microfone. Speech Synthesis e repouso usam modulação visual sintética; o estado informa “AGUARDANDO COMANDO”, “ESCUTANDO VOCÊ...”, “ANALISANDO NO ROTEADOR...” ou “ULTRON FALANDO...”. **Falar com ULTRON** inicia/para a captura; **Interromper Fala** cancela imediatamente áudio MP3 ou síntese do navegador. O HUD mostra provedor, cotas, fatos aprovados e ações pendentes de confirmação.
+
+Memória de curto prazo fica em SQLite local por sessão e janela/retenção configuráveis; fatos de longo prazo só são salvos após aprovação. Ferramentas de leitura permitidas podem executar automaticamente; escrita de fatos e criação de tarefas aguardam decisão humana. O roteador alterna candidatos cloud configurados e modelos Ollama locais respeitando credenciais, cotas, cooldown, tier e classe de dados; mensagens `private` permanecem locais.
+
 ### Abrir com um clique no Windows
 
 Execute `scripts\iniciar_orquestradora.bat` ou `scripts\iniciar_orquestradora.ps1`. O launcher copia `.env.example` para `.env` quando necessário, substitui `GATEWAY_API_KEY=change-me` por uma chave aleatória segura, inicia Uvicorn em segundo plano apenas se a porta local estiver livre, aguarda o health check autenticado e abre `http://127.0.0.1:8000/ui`. A chave atual é exibida no console do launcher para inserção na interface; trate essa saída como segredo. O servidor permanece vinculado a `127.0.0.1`.
@@ -179,11 +186,12 @@ O CLI usa o `httpx` já instalado pelo projeto e não requer Node/npm ou `rich`.
 .\.venv\Scripts\python.exe -m app.cli
 .\.venv\Scripts\python.exe -m app.cli providers
 .\.venv\Scripts\python.exe -m app.cli chat --alias rapido --data-class public --message "Olá"
+.\.venv\Scripts\python.exe -m app.cli ultron --session-id minha-sessao
 .\.venv\Scripts\python.exe -m app.cli pipeline --objective "Revisar o módulo" --files app\module.py tests\test_module.py --tier T2 --data-class internal
 .\.venv\Scripts\python.exe -m app.cli approve <run_id>
 ```
 
-Sem subcomando, o CLI abre um prompt interativo com `providers`, `chat`, `pipeline`, `approve`, `help` e `quit`. O comando `pipeline` imprime os diffs revisáveis, o resultado do QA e as propostas Gate 4; `approve` solicita uma decisão humana se `--decision` não for informado. O CLI não aplica diffs nem executa código proposto.
+Sem subcomando, o CLI abre um prompt interativo com `providers`, `chat`, `pipeline`, `approve`, `ultron`, `help` e `quit`. `ultron` mantém conversa contínua usando o identificador de sessão, mostra ferramentas/provedor e pergunta `[s/N]` antes de confirmar qualquer ação pendente. O comando `pipeline` imprime os diffs revisáveis, o resultado do QA e as propostas Gate 4; `approve` solicita uma decisão humana se `--decision` não for informado. O CLI não aplica diffs nem executa código proposto.
 
 O documento normativo vigente é a v3.2, listado em [`docs/INDEX.md`](docs/INDEX.md).
 
@@ -306,7 +314,7 @@ Uma chamada de escrita retorna `pending_actions`; para efetivá-la, envie `{"app
 - `POST /api/voice/speak` recebe texto de até 4.000 caracteres e retorna MP3 por streaming quando `VOICE_TTS_ENGINE=edge_tts` e o pacote opcional está disponível. O Edge TTS só recebe classe `public`; para `internal`/`private`, use a voz local do navegador (`speechSynthesis`).
 - `POST /api/voice/transcribe` recebe multipart `audio` WAV/WEBM/MP3 de até 10 MB. O backend só transcreve quando `VOICE_STT_ENGINE=faster_whisper` e usa modelo já presente no cache local (`local_files_only`); sem pacote/modelo, orienta o uso de SpeechRecognition do navegador. Arquivos temporários são removidos depois do streaming/transcrição.
 - Configure `VOICE_TTS_ENGINE=edge_tts|browser`, `VOICE_TTS_NAME=pt-BR-AntonioNeural` e `VOICE_STT_ENGINE=browser|faster_whisper`. `edge-tts` e `faster-whisper` são opcionais; o projeto não baixa nem instala modelos automaticamente.
-- Abra `/ui` e escolha **HUD ULTRON** para push-to-talk, modo contínuo, envio automático de fala, resposta falada com fallback local, provedor/cotas ao vivo e cartões de aprovação/rejeição. Para dados `private`, o HUD exige reconhecimento local explícito do navegador ou transcrição local no backend.
+- Abra `/ui` e escolha **HUD ULTRON** para usar o canvas reativo ao áudio, push-to-talk ou modo contínuo, envio automático de fala, resposta falada e interrupção instantânea. O visualizador lê as frequências do áudio MP3 reproduzido e, quando autorizado, do microfone; `speechSynthesis` e o estado de repouso têm animação sintética. O painel também mostra provedor/cotas, fatos aprovados e cartões de aprovação/rejeição. Para dados `private`, o HUD exige reconhecimento local explícito do navegador ou transcrição local no backend.
 
 ### 9. CLI ULTRON
 - Inicie a conversa contínua autenticada com `.\.venv\Scripts\python.exe -m app.cli ultron --session-id minha-sessao`. O identificador pode ser reutilizado para recuperar a memória da sessão.

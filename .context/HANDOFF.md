@@ -125,21 +125,22 @@
 - Validação final da Fase 5: 103 testes passaram; `ruff check .` e `pip check` passaram; parser PowerShell, `python -m app.cli --help`, JSON/YAML e `git diff --check` passaram.
 - Launcher real não foi executado e nenhum provedor cloud foi chamado. CLI foi testado com transporte HTTP mockado.
 
-## FASE 6 — BLOCO 2 (ULTRON, voz e HUD)
+## FASE 6 — CONCLUÍDA (ULTRON, memória, voz e HUD)
 
 - Identidade padrão: **ULTRON — Multi-Agent Orchestrator**, subordinado explicitamente às políticas de privacidade, Gates de segurança e aprovação humana.
 - `VOICE_TTS_ENGINE`, `VOICE_TTS_NAME` e `VOICE_STT_ENGINE` permitem Edge TTS gratuito/browser e SpeechRecognition/faster-whisper local opcional. Edge TTS só recebe dados `public`; para classes mais restritas a interface usa `speechSynthesis` local. Faster-whisper só carrega modelo já instalado (sem downloads).
 - `POST /api/voice/speak` e `POST /api/voice/transcribe` exigem Bearer Token. TTS limita texto a 4.000 caracteres; uploads aceitam WAV/WEBM/MP3 até 10 MB e transcrição backend usa somente faster-whisper local. Áudio temporário é removido.
 - `/ui` apresenta o HUD com estado animado, fala pt-BR, envio opcional ao terminar de falar, TTS com fallback, provedor/cotas, fatos aprovados e ações para aprovar/rejeitar.
+- O canvas `#ultron-visualizer` desenha anéis, núcleo luminoso e barras radiais em paleta por estado. A entrada MP3 e o microfone autorizado são visualizados com Web Audio/FFT 128; `speechSynthesis` e repouso usam pulso sintético. Estados acessíveis e controles de falar/interromper estão presentes.
 - `python -m app.cli ultron`/`assistant` mantém `session_id`, apresenta ferramenta/provedor e pede confirmação `[s/N]` antes de confirmar ações pendentes.
 - Dependência de multipart está travada em `requirements-dev.lock`; motores de voz permanecem opcionais.
-- Validação final: 122 testes passaram; `ruff check .`, `pip check`, validação JSON e `git diff --check` aprovados. Commit local solicitado: `feat: complete Fase 6 (ULTRON persona, bidirectional voice endpoints, HUD UI and CLI assistant)`.
+- GUI, CLI, iniciador Windows, memória SQLite/fatos aprovados e roteamento multi-provedor estão documentados no README e em `.context/activeContext.md`.
+- Validação/commit do visualizador: pendentes.
 - Não executar `git push` sem confirmação explícita.
 
 ## Próximo passo e pendências
 
-- **FASE 6 — BLOCO 2 implementado e validado**; commit local solicitado nesta entrega.
-- O push do commit depende de confirmação explícita do responsável.
+- **FASE 6 concluída**; validar, criar o commit deste refinamento e aguardar confirmação explícita antes de publicar.
 
 - FASE 5 — Blocos 1 e 2 foram consolidados no commit `389dedb` e enviados para `origin/main` após confirmação explícita.
 - FASE 6 — BLOCO 6.0 (especificação arquitetural, ADRs e contratos) concluído em `docs/Adendo_Fase6_Assistente_Voz_v3_3.pdf`, com versão editável em `docs/ADENDO_FASE6_ASSISTENTE_VOZ_v3_3.md`.

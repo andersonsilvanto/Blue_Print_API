@@ -104,3 +104,12 @@
 - README, ADR-010/ADR-013, este progresso, `estado.json` e handoff atualizados.
 - Validação final: `.venv\Scripts\python.exe -m pytest -q` — 122 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado; `git diff --check` passou; `estado.json` validado.
 - Commit solicitado: `feat: complete Fase 6 (ULTRON persona, bidirectional voice endpoints, HUD UI and CLI assistant)`. Nenhum `git push` sem confirmação explícita.
+
+## FASE 6 — HUD REATIVO E CONCLUSÃO
+
+- Refinado `app/ui/index.html` com o canvas `#ultron-visualizer`: anéis HUD rotativos, núcleo luminoso, ondas radiais e paleta ciano/verde/azul/vermelho por estado.
+- MP3 reproduzido é conectado a `AudioContext`/`AnalyserNode` (FFT 128); o microfone, quando autorizado, alimenta somente o analisador local. `speechSynthesis` e repouso usam modulação sintética, com retorno ao pulso lento ao terminar.
+- HUD apresenta os quatro estados acessíveis, botão central **Falar com ULTRON** e **Interromper Fala** para cancelar TTS servidor/navegador e liberar o microfone.
+- README ampliado com uso do HUD, do CLI `ultron`, do launcher Windows, da memória em camadas, das ferramentas aprovadas e do failover local/cloud. `activeContext.md`, handoff e estado atualizados.
+- Arquivos do checkpoint: `app/ui/index.html`, `tests/test_assistant_voice_hud.py`, `README.md`, `.context/progress.md`, `.context/estado.json`, `.context/HANDOFF.md`, `.context/activeContext.md`.
+- Validação e commit local: pendentes; não publicar sem confirmação explícita.

@@ -119,19 +119,23 @@
     .approval-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; }
     .hud-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.8fr); gap: 1rem; }
     .hud-core-wrap { display: grid; justify-items: center; gap: 0.55rem; margin: 0.5rem 0 1.2rem; }
-    .hud-core {
-      display: grid; width: 126px; height: 126px; place-items: center;
-      border: 2px solid var(--accent); border-radius: 50%;
-      background: radial-gradient(circle, #183d39 0, #0d1728 68%);
-      box-shadow: 0 0 18px #32c7a055, inset 0 0 24px #32c7a033;
-      color: var(--accent); font-size: 1.8rem; font-weight: 900;
-      animation: hud-pulse 2.8s ease-in-out infinite;
+    .hud-visualizer-shell {
+      position: relative; display: grid; width: min(350px, 82vw); aspect-ratio: 1;
+      place-items: center; isolation: isolate;
     }
-    .hud-core[data-state="ESCUTANDO"] { border-color: #ff8291; color: #ff8291; box-shadow: 0 0 28px #ff829177; }
-    .hud-core[data-state="PROCESSANDO"] { border-color: var(--warning); color: var(--warning); }
-    .hud-core[data-state="FALANDO"] { border-color: #88aaff; color: #88aaff; }
-    @keyframes hud-pulse { 50% { transform: scale(1.045); box-shadow: 0 0 32px #32c7a077; } }
-    .hud-state { margin: 0; color: var(--accent); font-weight: 800; letter-spacing: 0.12em; }
+    #ultron-visualizer { display: block; width: 100%; height: 100%; }
+    .hud-mic-button {
+      position: absolute; z-index: 1; display: grid; width: 142px; height: 142px;
+      place-items: center; border: 1px solid #00f0ff99; border-radius: 50%;
+      background: radial-gradient(circle, #0a2634 0%, #091421 74%);
+      box-shadow: 0 0 28px #00f0ff44, inset 0 0 24px #00f0ff22;
+      color: #c9fcff; text-align: center; font-size: 1rem; line-height: 1.35;
+    }
+    .hud-mic-button:hover { border-color: #00f0ff; box-shadow: 0 0 36px #00f0ff77; }
+    .hud-mic-button:disabled { opacity: 0.75; }
+    .hud-state { margin: 0; color: #00f0ff; font-weight: 800; letter-spacing: 0.12em; text-align: center; }
+    .hud-state[data-state="PROCESSANDO"] { color: #00ff88; }
+    .hud-state[data-state="FALANDO"] { color: #38bdf8; }
     .hud-transcript { display: grid; gap: 0.7rem; max-height: 340px; overflow: auto; margin: 0.7rem 0; }
     .hud-message { padding: 0.75rem; border: 1px solid var(--line); border-radius: 10px; background: #0b1325; }
     .hud-message strong { color: var(--accent); }
@@ -193,8 +197,16 @@
         <div class="hud-layout">
           <div>
             <div class="hud-core-wrap">
-              <div id="hud-core" class="hud-core" data-state="PRONTO" role="img" aria-label="ULTRON pronto">U</div>
-              <p id="hud-state" class="hud-state" aria-live="polite">PRONTO</p>
+              <div class="hud-visualizer-shell">
+                <canvas id="ultron-visualizer" width="350" height="350" role="img"
+                  aria-label="Visualizador reativo de voz ULTRON"></canvas>
+                <button id="hud-mic" class="hud-mic-button" type="button" aria-pressed="false">
+                  Falar com ULTRON
+                </button>
+              </div>
+              <p id="hud-state" class="hud-state" data-state="PRONTO" aria-live="polite">
+                AGUARDANDO COMANDO
+              </p>
             </div>
             <div class="form-grid">
               <label>Alias
@@ -214,7 +226,7 @@
               </label>
             </div>
             <div class="hud-actions">
-              <button id="hud-mic" class="secondary" type="button">Push-to-talk</button>
+              <button id="hud-interrupt" class="danger" type="button" disabled>Interromper Fala</button>
               <label><input id="hud-continuous" type="checkbox"> Modo contínuo</label>
               <label><input id="hud-auto-send" type="checkbox" checked> Enviar ao parar</label>
               <label><input id="hud-tts" type="checkbox" checked> Voz Ativa (TTS)</label>
@@ -230,7 +242,7 @@
             <div class="actions">
               <button id="hud-transcribe" class="secondary" type="button">Transcrever arquivo local</button>
             </div>
-            <p id="hud-status" class="status-line" role="status">ULTRON pronto.</p>
+            <p id="hud-status" class="status-line" role="status">Aguardando comando.</p>
             <div id="hud-transcript" class="hud-transcript" aria-live="polite"></div>
             <form id="hud-form">
               <label for="hud-input">Mensagem para ULTRON</label>
@@ -548,8 +560,6 @@
       const monitor = document.getElementById("tab-monitor");
       if (!monitor.hidden && savedKey()) refreshMonitor();
     }, 10000);
-    window.addEventListener("pagehide", () => window.clearInterval(monitorTimer));
-
     document.getElementById("chat-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       const status = document.getElementById("chat-status");
@@ -584,8 +594,31 @@
     const HUD_SESSION_KEY = "ultron.sessionId";
     const hudTranscript = document.getElementById("hud-transcript");
     const hudInput = document.getElementById("hud-input");
+    const visualizerCanvas = document.getElementById("ultron-visualizer");
+    const visualizerContext = visualizerCanvas.getContext("2d");
+    const hudMicButton = document.getElementById("hud-mic");
+    const hudInterruptButton = document.getElementById("hud-interrupt");
     let hudMemoryFacts = [];
     let hudSessionId = sessionStorage.getItem(HUD_SESSION_KEY);
+    let hudAudioContext = null;
+    let activeAnalyser = null;
+    let frequencyData = null;
+    let visualizerSource = null;
+    let activeAudioSource = null;
+    let activeAudio = null;
+    let activeAudioUrl = null;
+    let speechUtterance = null;
+    let microphoneStream = null;
+    let microphoneSource = null;
+    let recognition = null;
+    let microphoneActive = false;
+    let continuousListening = false;
+    let pushToTalkTranscript = "";
+    let resumeContinuousAfterSpeech = false;
+    let speechRequestId = 0;
+    let speechPulse = 0;
+    let speechPulseUntil = 0;
+    let visualizerFrame = 0;
     if (!hudSessionId) {
       hudSessionId = window.crypto?.randomUUID
         ? window.crypto.randomUUID()
@@ -593,11 +626,215 @@
       sessionStorage.setItem(HUD_SESSION_KEY, hudSessionId);
     }
 
+    async function ensureAudioContext() {
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) return null;
+      if (!hudAudioContext) hudAudioContext = new AudioContextConstructor();
+      if (hudAudioContext.state === "suspended") await hudAudioContext.resume();
+      return hudAudioContext;
+    }
+
+    function releaseVisualizerSource(source = visualizerSource) {
+      if (!source || source !== visualizerSource) return;
+      try {
+        source.disconnect();
+        activeAnalyser?.disconnect();
+      } catch {
+        // Disconnecting an already-released Web Audio node is harmless.
+      }
+      visualizerSource = null;
+      activeAudioSource = null;
+      activeAnalyser = null;
+      frequencyData = null;
+    }
+
+    function connectVisualizerSource(source, outputEnabled) {
+      releaseVisualizerSource();
+      const analyser = hudAudioContext.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.72;
+      source.connect(analyser);
+      if (outputEnabled) analyser.connect(hudAudioContext.destination);
+      visualizerSource = source;
+      activeAnalyser = analyser;
+      frequencyData = new Uint8Array(analyser.frequencyBinCount);
+      return analyser;
+    }
+
+    function stopMicrophoneCapture() {
+      if (microphoneSource) {
+        releaseVisualizerSource(microphoneSource);
+        try {
+          microphoneSource.disconnect();
+        } catch {
+          // The source may already have been disconnected by the visualizer.
+        }
+        microphoneSource = null;
+      }
+      if (microphoneStream) {
+        microphoneStream.getTracks().forEach((track) => track.stop());
+        microphoneStream = null;
+      }
+    }
+
+    async function startMicrophoneVisualizer() {
+      if (!navigator.mediaDevices?.getUserMedia) return;
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!microphoneActive) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        const context = await ensureAudioContext();
+        if (!context) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        microphoneStream = stream;
+        microphoneSource = context.createMediaStreamSource(stream);
+        connectVisualizerSource(microphoneSource, false);
+      } catch {
+        stopMicrophoneCapture();
+        stream?.getTracks().forEach((track) => track.stop());
+        if (microphoneActive) {
+          document.getElementById("hud-status").textContent =
+            "Visualização do microfone indisponível; usando pulso dinâmico.";
+        }
+      }
+    }
+
+    function visualizerAmplitude(now) {
+      if (activeAnalyser && frequencyData) {
+        activeAnalyser.getByteFrequencyData(frequencyData);
+        let total = 0;
+        for (const value of frequencyData) total += value;
+        return total / (frequencyData.length * 255);
+      }
+      const state = document.getElementById("hud-state").dataset.state;
+      if (state === "FALANDO") {
+        if (now < speechPulseUntil) return speechPulse;
+        return 0.12 + Math.abs(Math.sin(now / 170)) * 0.16;
+      }
+      if (state === "ESCUTANDO") return 0.12 + Math.abs(Math.sin(now / 240)) * 0.2;
+      return 0.045 + Math.sin(now / 1250) ** 2 * 0.035;
+    }
+
+    function resizeVisualizer() {
+      const bounds = visualizerCanvas.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return null;
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.round(bounds.width * pixelRatio);
+      const height = Math.round(bounds.height * pixelRatio);
+      if (visualizerCanvas.width !== width || visualizerCanvas.height !== height) {
+        visualizerCanvas.width = width;
+        visualizerCanvas.height = height;
+      }
+      visualizerContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      return { width: bounds.width, height: bounds.height };
+    }
+
+    function drawVisualizer(now) {
+      const size = resizeVisualizer();
+      if (!size) {
+        visualizerFrame = window.requestAnimationFrame(drawVisualizer);
+        return;
+      }
+      const { width, height } = size;
+      const centerX = width / 2;
+      const centerY = height / 2;
+      const radius = Math.min(width, height) * 0.34;
+      const amplitude = visualizerAmplitude(now);
+      const state = document.getElementById("hud-state").dataset.state;
+      const isSpeaking = state === "FALANDO";
+      const primary = state === "PROCESSANDO" ? "#00ff88" : isSpeaking ? "#38bdf8" : "#00f0ff";
+      const pulse = isSpeaking && Math.floor(now / 150) % 2 === 0 ? "#ff3b3b" : primary;
+      const context = visualizerContext;
+      context.clearRect(0, 0, width, height);
+
+      for (let ring = 0; ring < 4; ring += 1) {
+        const ringRadius = radius * (0.56 + ring * 0.16) + amplitude * (ring + 1) * 5;
+        context.save();
+        context.translate(centerX, centerY);
+        context.rotate((now / (ring % 2 ? -5000 : 6500)) + ring * 0.4);
+        context.beginPath();
+        context.setLineDash(ring % 2 ? [3, 8] : [18, 7, 3, 7]);
+        context.arc(0, 0, ringRadius, 0.08, Math.PI * 1.94);
+        context.strokeStyle = ring === 0 ? pulse : `${primary}aa`;
+        context.lineWidth = ring === 0 ? 2 : 1;
+        context.shadowColor = pulse;
+        context.shadowBlur = 10 + amplitude * 24;
+        context.stroke();
+        context.restore();
+      }
+      context.setLineDash([]);
+
+      const bars = frequencyData?.length || 64;
+      for (let index = 0; index < 64; index += 1) {
+        const angle = (Math.PI * 2 * index) / 64 - Math.PI / 2;
+        const spectrum = frequencyData
+          ? frequencyData[index % bars] / 255
+          : amplitude * (0.55 + 0.45 * Math.abs(Math.sin(now / 95 + index * 0.7)));
+        const barLength = 6 + spectrum * 36 + amplitude * 8;
+        const innerRadius = radius * 1.13;
+        const outerRadius = innerRadius + barLength;
+        context.beginPath();
+        context.moveTo(
+          centerX + Math.cos(angle) * innerRadius,
+          centerY + Math.sin(angle) * innerRadius
+        );
+        context.lineTo(
+          centerX + Math.cos(angle) * outerRadius,
+          centerY + Math.sin(angle) * outerRadius
+        );
+        context.strokeStyle = isSpeaking && index % 4 === 0 ? pulse : primary;
+        context.lineWidth = index % 4 === 0 ? 2 : 1.2;
+        context.shadowColor = pulse;
+        context.shadowBlur = 8 + spectrum * 16;
+        context.stroke();
+      }
+
+      const glow = context.createRadialGradient(
+        centerX,
+        centerY,
+        1,
+        centerX,
+        centerY,
+        radius * (0.5 + amplitude * 0.12)
+      );
+      glow.addColorStop(0, `${pulse}55`);
+      glow.addColorStop(0.55, `${primary}22`);
+      glow.addColorStop(1, "#07111b00");
+      context.beginPath();
+      context.arc(centerX, centerY, radius * (0.5 + amplitude * 0.12), 0, Math.PI * 2);
+      context.fillStyle = glow;
+      context.fill();
+      context.beginPath();
+      context.arc(centerX, centerY, radius * 0.44 + amplitude * 8, 0, Math.PI * 2);
+      context.strokeStyle = pulse;
+      context.lineWidth = 1.5;
+      context.shadowColor = pulse;
+      context.shadowBlur = 20 + amplitude * 30;
+      context.stroke();
+
+      visualizerFrame = window.requestAnimationFrame(drawVisualizer);
+    }
+    visualizerFrame = window.requestAnimationFrame(drawVisualizer);
+
     function setHudState(state) {
-      document.getElementById("hud-state").textContent = state;
-      const core = document.getElementById("hud-core");
-      core.dataset.state = state;
-      core.setAttribute("aria-label", `ULTRON ${state.toLowerCase()}`);
+      const labels = {
+        PRONTO: "AGUARDANDO COMANDO",
+        ESCUTANDO: "ESCUTANDO VOCÊ...",
+        PROCESSANDO: "ANALISANDO NO ROTEADOR...",
+        FALANDO: "ULTRON FALANDO...",
+      };
+      const stateLabel = document.getElementById("hud-state");
+      stateLabel.textContent = labels[state] || labels.PRONTO;
+      stateLabel.dataset.state = labels[state] ? state : "PRONTO";
+      hudMicButton.disabled = state === "PROCESSANDO" || state === "FALANDO";
+      hudMicButton.textContent = microphoneActive ? "Parar microfone" : "Falar com ULTRON";
+      hudMicButton.setAttribute("aria-pressed", String(microphoneActive));
+      hudInterruptButton.disabled = state !== "FALANDO";
     }
 
     function appendHudMessage(role, text) {
@@ -717,26 +954,107 @@
       }
     }
 
-    function speakInBrowser(text) {
+    function releaseAudioPlayback() {
+      if (activeAudio) {
+        activeAudio.onended = null;
+        activeAudio.onerror = null;
+        activeAudio.pause();
+        activeAudio.removeAttribute("src");
+        activeAudio.load();
+        activeAudio = null;
+      }
+      if (activeAudioUrl) {
+        URL.revokeObjectURL(activeAudioUrl);
+        activeAudioUrl = null;
+      }
+      if (activeAudioSource) releaseVisualizerSource(activeAudioSource);
+      activeAudioSource = null;
+    }
+
+    function resumeContinuousListening() {
+      if (!resumeContinuousAfterSpeech) return;
+      resumeContinuousAfterSpeech = false;
+      if (!document.getElementById("hud-continuous").checked) return;
+      window.setTimeout(() => {
+        if (document.getElementById("hud-state").dataset.state === "PRONTO") {
+          hudMicButton.click();
+        }
+      }, 300);
+    }
+
+    function finishSpeech(requestId) {
+      if (requestId !== speechRequestId) return;
+      releaseAudioPlayback();
+      speechUtterance = null;
+      setHudState("PRONTO");
+      resumeContinuousListening();
+    }
+
+    function speakInBrowser(text, requestId) {
       if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-        setHudState("PRONTO");
-        return;
+        finishSpeech(requestId);
+        return Promise.resolve(false);
       }
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
+      speechUtterance = utterance;
       utterance.lang = "pt-BR";
       const voiceName = document.getElementById("hud-voice").value.trim();
       const voices = window.speechSynthesis.getVoices();
       utterance.voice = voices.find((voice) => voice.name === voiceName)
         || voices.find((voice) => voice.lang.toLowerCase().startsWith("pt-br"))
         || null;
-      utterance.onend = () => setHudState("PRONTO");
-      utterance.onerror = () => setHudState("PRONTO");
-      window.speechSynthesis.speak(utterance);
+      utterance.onstart = () => setHudState("FALANDO");
+      utterance.onboundary = (event) => {
+        speechPulse = Math.min(1, 0.25 + (event.charLength || 1) / 18);
+        speechPulseUntil = performance.now() + 260;
+      };
+      return new Promise((resolve) => {
+        const complete = () => {
+          finishSpeech(requestId);
+          resolve(true);
+        };
+        utterance.onend = complete;
+        utterance.onerror = complete;
+        window.speechSynthesis.speak(utterance);
+      });
     }
 
+    function stopSpeaking() {
+      speechRequestId += 1;
+      resumeContinuousAfterSpeech = false;
+      if (activeAudio) {
+        activeAudio.pause();
+        activeAudio.currentTime = 0;
+      }
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      speechUtterance = null;
+      releaseAudioPlayback();
+      stopMicrophoneCapture();
+      microphoneActive = false;
+      continuousListening = false;
+      hudMicButton.textContent = "Falar com ULTRON";
+      setHudState("PRONTO");
+      document.getElementById("hud-status").textContent = "Fala interrompida.";
+    }
+
+    hudInterruptButton.addEventListener("click", stopSpeaking);
+
     async function speakResponse(text) {
-      if (!document.getElementById("hud-tts").checked) return;
+      if (!document.getElementById("hud-tts").checked) {
+        setHudState("PRONTO");
+        resumeContinuousListening();
+        return;
+      }
+      if (microphoneActive && recognition) {
+        resumeContinuousAfterSpeech = continuousListening
+          && document.getElementById("hud-continuous").checked;
+        microphoneActive = false;
+        continuousListening = false;
+        recognition.stop();
+        stopMicrophoneCapture();
+      }
+      const requestId = ++speechRequestId;
       setHudState("FALANDO");
       try {
         const response = await authorizedFetch("/api/voice/speak", {
@@ -747,35 +1065,64 @@
             data_class: document.getElementById("hud-class").value,
           }),
         });
+        if (requestId !== speechRequestId) return;
         if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
-          throw new Error(error.fallback || error.error?.message || "TTS remoto indisponível.");
+          const payload = await response.json().catch(() => ({}));
+          const detail = payload.detail || payload;
+          throw new Error(
+            detail.fallback || detail.error?.message || "TTS remoto indisponível."
+          );
         }
-        const audioUrl = URL.createObjectURL(await response.blob());
-        const audio = new Audio(audioUrl);
-        audio.onended = () => {
-          URL.revokeObjectURL(audioUrl);
-          setHudState("PRONTO");
+        const audioBlob = await response.blob();
+        if (requestId !== speechRequestId) return;
+        activeAudioUrl = URL.createObjectURL(audioBlob);
+        activeAudio = new Audio(activeAudioUrl);
+        try {
+          const audioContext = await ensureAudioContext();
+          if (audioContext) {
+            activeAudioSource = audioContext.createMediaElementSource(activeAudio);
+            connectVisualizerSource(activeAudioSource, true);
+            activeAudioSource = visualizerSource;
+          }
+        } catch {
+          document.getElementById("hud-status").textContent =
+            "Analisador de áudio indisponível; reproduzindo com pulso visual.";
+        }
+        let fallbackStarted = false;
+        const useBrowserVoice = () => {
+          if (fallbackStarted || requestId !== speechRequestId) return;
+          fallbackStarted = true;
+          releaseAudioPlayback();
+          document.getElementById("hud-status").textContent =
+            "TTS do servidor indisponível; usando voz local do navegador.";
+          void speakInBrowser(text, requestId);
         };
-        audio.onerror = () => {
-          URL.revokeObjectURL(audioUrl);
-          speakInBrowser(text);
-        };
-        await audio.play();
+        activeAudio.onended = () => finishSpeech(requestId);
+        activeAudio.onerror = useBrowserVoice;
+        try {
+          await activeAudio.play();
+        } catch {
+          useBrowserVoice();
+        }
       } catch {
-        speakInBrowser(text);
+        if (requestId !== speechRequestId) return;
         document.getElementById("hud-status").textContent =
           "TTS do servidor indisponível; usando voz local do navegador.";
+        await speakInBrowser(text, requestId);
       }
     }
 
     async function sendAssistantMessage(message) {
       const normalized = message.trim();
       if (!normalized) return;
+      if (document.getElementById("hud-state").dataset.state === "FALANDO") {
+        stopSpeaking();
+      }
+      void ensureAudioContext().catch(() => null);
       appendHudMessage("user", normalized);
       setHudState("PROCESSANDO");
       document.getElementById("hud-send").disabled = true;
-      document.getElementById("hud-status").textContent = "ULTRON está processando...";
+      document.getElementById("hud-status").textContent = "Analisando no roteador...";
       try {
         const { data } = await apiRequest("/api/assistant/chat", {
           method: "POST",
@@ -804,6 +1151,7 @@
       } catch (error) {
         document.getElementById("hud-status").textContent = error.message;
         setHudState("PRONTO");
+        resumeContinuousListening();
       } finally {
         document.getElementById("hud-send").disabled = false;
       }
@@ -816,10 +1164,6 @@
       await sendAssistantMessage(message);
     });
 
-    let recognition = null;
-    let microphoneActive = false;
-    let continuousListening = false;
-    let pushToTalkTranscript = "";
     document.getElementById("hud-mic").addEventListener("click", () => {
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Recognition) {
@@ -830,7 +1174,9 @@
       if (microphoneActive) {
         microphoneActive = false;
         continuousListening = false;
+        resumeContinuousAfterSpeech = false;
         recognition.stop();
+        stopMicrophoneCapture();
         return;
       }
       recognition = new Recognition();
@@ -843,15 +1189,17 @@
         }
         recognition.processLocally = true;
       }
+      void ensureAudioContext().catch(() => null);
       continuousListening = document.getElementById("hud-continuous").checked;
+      microphoneActive = true;
+      pushToTalkTranscript = "";
       recognition.lang = "pt-BR";
       recognition.continuous = continuousListening;
       recognition.interimResults = true;
-      pushToTalkTranscript = "";
       recognition.onstart = () => {
-        microphoneActive = true;
-        document.getElementById("hud-mic").textContent = "Parar microfone";
         setHudState("ESCUTANDO");
+        document.getElementById("hud-status").textContent = "Escutando você...";
+        void startMicrophoneVisualizer();
       };
       recognition.onresult = (event) => {
         for (let index = event.resultIndex; index < event.results.length; index += 1) {
@@ -859,7 +1207,12 @@
           if (!result.isFinal) continue;
           const transcript = result[0].transcript.trim();
           if (continuousListening && document.getElementById("hud-auto-send").checked) {
-            sendAssistantMessage(transcript);
+            resumeContinuousAfterSpeech = true;
+            microphoneActive = false;
+            continuousListening = false;
+            recognition.stop();
+            stopMicrophoneCapture();
+            void sendAssistantMessage(transcript);
           } else if (continuousListening) {
             hudInput.value = `${hudInput.value} ${transcript}`.trim();
           } else {
@@ -879,11 +1232,13 @@
           return;
         }
         microphoneActive = false;
-        document.getElementById("hud-mic").textContent = "Push-to-talk";
-        setHudState("PRONTO");
+        stopMicrophoneCapture();
+        if (document.getElementById("hud-state").dataset.state !== "PROCESSANDO") {
+          setHudState("PRONTO");
+        }
         if (pushToTalkTranscript) {
           if (document.getElementById("hud-auto-send").checked) {
-            sendAssistantMessage(pushToTalkTranscript);
+            void sendAssistantMessage(pushToTalkTranscript);
           } else {
             hudInput.value = `${hudInput.value} ${pushToTalkTranscript}`.trim();
           }
@@ -892,6 +1247,10 @@
       try {
         recognition.start();
       } catch (error) {
+        microphoneActive = false;
+        continuousListening = false;
+        stopMicrophoneCapture();
+        setHudState("PRONTO");
         document.getElementById("hud-status").textContent =
           error.message || "Não foi possível iniciar o microfone.";
       }
@@ -911,9 +1270,12 @@
           method: "POST",
           body: form,
         });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.fallback || data.error?.message || "STT local indisponível.");
-        hudInput.value = data.text || "";
+        const payload = await response.json().catch(() => ({}));
+        const detail = payload.detail || payload;
+        if (!response.ok) {
+          throw new Error(detail.fallback || detail.error?.message || "STT local indisponível.");
+        }
+        hudInput.value = payload.text || "";
         document.getElementById("hud-status").textContent =
           "Áudio transcrito localmente. Revise e envie a mensagem.";
         setHudState("PRONTO");
@@ -999,7 +1361,7 @@
           }),
         });
         showPipelineResult(data);
-        setStatus(status, "Pipeline concluído.", "success");
+        setStatus(status, `Run ${data.run_id} · ${data.state}.`, "success");
       } catch (error) {
         setStatus(status, error.message, "error");
       } finally {
@@ -1007,29 +1369,53 @@
       }
     });
 
-    async function decideApproval(approved) {
-      const status = document.getElementById("approval-status");
+    async function decidePipelineRun(approved) {
       if (!activeRunId) return;
+      const buttons = [
+        document.getElementById("approve-run"),
+        document.getElementById("reject-run"),
+      ];
+      buttons.forEach((button) => { button.disabled = true; });
+      setStatus(document.getElementById("approval-status"), "Registrando decisão...", "");
       try {
-        const { data } = await apiRequest(`/pipeline/runs/${encodeURIComponent(activeRunId)}/approve`, {
-          method: "POST",
-          body: JSON.stringify({
-            approved,
-            reviewer: document.getElementById("approval-reviewer").value,
-            notes: document.getElementById("approval-notes").value,
-          }),
-        });
-        setStatus(status, `Execução ${data.state}.`, "success");
-        document.getElementById("approval-panel").hidden = true;
+        const { data } = await apiRequest(
+          `/pipeline/runs/${encodeURIComponent(activeRunId)}/approve`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              approved,
+              reviewer: document.getElementById("approval-reviewer").value,
+              notes: document.getElementById("approval-notes").value,
+            }),
+          }
+        );
         activeRunId = null;
+        document.getElementById("approval-panel").hidden = true;
+        setStatus(
+          document.getElementById("approval-status"),
+          `Execução ${data.state}.`,
+          "success"
+        );
         refreshMonitor();
       } catch (error) {
-        setStatus(status, error.message, "error");
+        setStatus(document.getElementById("approval-status"), error.message, "error");
+        buttons.forEach((button) => { button.disabled = false; });
       }
     }
 
-    document.getElementById("approve-run").addEventListener("click", () => decideApproval(true));
-    document.getElementById("reject-run").addEventListener("click", () => decideApproval(false));
+    document.getElementById("approve-run").addEventListener("click", () => decidePipelineRun(true));
+    document.getElementById("reject-run").addEventListener("click", () => decidePipelineRun(false));
+
+    if (savedKey()) refreshMonitor();
+
+    window.addEventListener("pagehide", () => {
+      window.clearInterval(monitorTimer);
+      window.cancelAnimationFrame(visualizerFrame);
+      stopMicrophoneCapture();
+      speechRequestId += 1;
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      releaseAudioPlayback();
+    });
   </script>
 </body>
 </html>

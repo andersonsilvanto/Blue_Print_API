@@ -29,9 +29,22 @@ def test_ui_contains_ultron_hud_and_voice_controls() -> None:
     assert response.status_code == 200
     assert "ULTRON — Multi-Agent Orchestrator" in response.text
     assert "HUD ULTRON · Voz &amp; Conversa" in response.text
-    assert 'id="hud-core"' in response.text
+    assert 'id="ultron-visualizer"' in response.text
+    assert 'id="hud-mic"' in response.text
+    assert "Falar com ULTRON" in response.text
+    assert "Interromper Fala" in response.text
+    assert "AGUARDANDO COMANDO" in response.text
+    assert "ESCUTANDO VOCÊ..." in response.text
+    assert "ANALISANDO NO ROTEADOR..." in response.text
+    assert "ULTRON FALANDO..." in response.text
+    for color in ("#00f0ff", "#00ff88", "#ff3b3b", "#38bdf8"):
+        assert color in response.text
     assert 'id="hud-continuous"' in response.text
     assert 'id="hud-tts"' in response.text
+    assert "analyser.fftSize = 128" in response.text
+    assert "getByteFrequencyData" in response.text
+    assert "navigator.mediaDevices.getUserMedia" in response.text
+    assert 'createMediaElementSource(activeAudio)' in response.text
     assert "/api/assistant/chat" in response.text
     assert "/api/voice/speak" in response.text
 
