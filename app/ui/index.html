@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Blue Print API | Painel local</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1020;
+      --panel: #121a2d;
+      --panel-raised: #18233b;
+      --line: #2a3855;
+      --text: #f3f6ff;
+      --muted: #a7b3ca;
+      --accent: #73e0c1;
+      --accent-strong: #32c7a0;
+      --danger: #ff8291;
+      --warning: #ffd479;
+      --good: #8ce6b0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background: radial-gradient(ellipse at 10% 0%, #142544 0, var(--bg) 42rem);
+      color: var(--text);
+    }
+    button, input, select, textarea { font: inherit; }
+    button {
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 0.72rem 1rem;
+      background: var(--accent-strong);
+      color: #061711;
+      cursor: pointer;
+      font-weight: 750;
+    }
+    button:hover { filter: brightness(1.09); }
+    button:disabled { cursor: wait; opacity: 0.6; }
+    button.secondary {
+      border-color: var(--line);
+      background: var(--panel-raised);
+      color: var(--text);
+    }
+    button.danger {
+      border-color: #783846;
+      background: #48222e;
+      color: #ffe3e8;
+    }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 0.7rem 0.8rem;
+      background: #0b1325;
+      color: var(--text);
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    label { display: grid; gap: 0.42rem; color: var(--muted); font-size: 0.92rem; }
+    a { color: var(--accent); }
+    .shell { width: min(1240px, calc(100% - 2rem)); margin: 0 auto; padding: 1.4rem 0 3rem; }
+    .topbar, .panel, .card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--panel) 95%, transparent);
+    }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; padding: 1.1rem 1.25rem; }
+    .brand { display: flex; align-items: center; gap: 0.9rem; }
+    .brand-mark {
+      display: grid; width: 42px; height: 42px; place-items: center;
+      border-radius: 12px; background: #15382f; color: var(--accent); font-weight: 900;
+    }
+    h1 { margin: 0; font-size: clamp(1.1rem, 3vw, 1.55rem); }
+    .subtitle, .muted, .hint { color: var(--muted); }
+    .subtitle { margin: 0.25rem 0 0; font-size: 0.9rem; }
+    .key-box { display: flex; align-items: end; gap: 0.6rem; width: min(480px, 56%); }
+    .key-box label { flex: 1; }
+    .key-hint { min-height: 1.3rem; margin: 0.35rem 0 0; color: var(--muted); font-size: 0.8rem; }
+    nav { display: flex; flex-wrap: wrap; gap: 0.55rem; margin: 1.1rem 0; }
+    nav button { border-color: var(--line); background: var(--panel); color: var(--muted); }
+    nav button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); background: #123027; }
+    main { display: grid; gap: 1rem; }
+    .panel { padding: clamp(1rem, 3vw, 1.5rem); }
+    .panel[hidden] { display: none; }
+    h2 { margin: 0 0 0.35rem; font-size: 1.25rem; }
+    h3 { margin: 0 0 0.75rem; font-size: 1rem; }
+    .panel-intro { margin: 0 0 1.2rem; color: var(--muted); }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .wide { grid-column: 1 / -1; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1rem; }
+    .status-line { min-height: 1.4rem; margin: 0.7rem 0 0; color: var(--muted); }
+    .status-line.error { color: var(--danger); }
+    .status-line.success { color: var(--good); }
+    .result-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; margin-top: 1rem; }
+    .card { min-width: 0; padding: 1rem; background: var(--panel-raised); }
+    .card p { margin: 0.35rem 0 0; color: var(--muted); }
+    .card pre {
+      max-height: 420px; overflow: auto; margin: 0.75rem 0 0; padding: 0.9rem;
+      border: 1px solid var(--line); border-radius: 9px; background: #090f1d;
+      color: #dce8f8; white-space: pre-wrap; overflow-wrap: anywhere;
+      font: 0.84rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    th, td { padding: 0.72rem 0.65rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-size: 0.8rem; font-weight: 700; }
+    td { font-size: 0.88rem; }
+    .badge { display: inline-flex; border-radius: 999px; padding: 0.22rem 0.55rem; background: #22314b; color: var(--text); font-size: 0.77rem; }
+    .badge.good { background: #173a30; color: var(--good); }
+    .badge.warn { background: #493919; color: var(--warning); }
+    .badge.bad { background: #49232f; color: #ffb0bb; }
+    .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; margin: 1.1rem 0 0.7rem; }
+    .section-heading h3 { margin: 0; }
+    .empty { color: var(--muted); padding: 1rem 0; }
+    .approval-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+    footer { padding: 1rem 0 0.2rem; color: var(--muted); font-size: 0.82rem; }
+    @media (max-width: 760px) {
+      .topbar { align-items: stretch; flex-direction: column; }
+      .key-box { width: 100%; }
+      .form-grid, .result-grid { grid-template-columns: 1fr; }
+      .wide { grid-column: auto; }
+    }
+    @media (max-width: 420px) {
+      .shell { width: min(100% - 1rem, 1240px); padding-top: 0.5rem; }
+      .key-box { align-items: stretch; flex-direction: column; }
+      .key-box button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">BP</div>
+        <div>
+          <h1>Blue Print API</h1>
+          <p class="subtitle">Painel local · roteamento, pipeline e cotas</p>
+        </div>
+      </div>
+      <div class="key-box">
+        <label for="gateway-key">Chave do Gateway
+          <input id="gateway-key" type="password" autocomplete="off" placeholder="GATEWAY_API_KEY">
+          <span id="key-hint" class="key-hint">A chave fica apenas nesta sessão do navegador.</span>
+        </label>
+        <button id="save-key" type="button">Salvar na sessão</button>
+      </div>
+    </header>
+
+    <nav aria-label="Seções do painel">
+      <button type="button" data-tab="chat" aria-selected="true">1 · Chat Multi-IA</button>
+      <button type="button" data-tab="pipeline" aria-selected="false">2 · Pipeline &amp; aprovação</button>
+      <button type="button" data-tab="monitor" aria-selected="false">3 · Provedores &amp; cotas</button>
+    </nav>
+
+    <main>
+      <section id="tab-chat" class="panel" aria-labelledby="chat-title">
+        <h2 id="chat-title">Chat Multi-IA</h2>
+        <p class="panel-intro">O alias seleciona candidatos elegíveis; o Gateway faz o revezamento e aplica tier, classe de dados, cota e cooldown.</p>
+        <form id="chat-form">
+          <div class="form-grid">
+            <label>Alias
+              <select id="chat-alias">
+                <option value="rapido">rapido · T2</option>
+                <option value="raciocinio">raciocinio · T1</option>
+                <option value="local">local · T3</option>
+              </select>
+            </label>
+            <label>Classe de dados
+              <select id="chat-class">
+                <option value="public">public</option>
+                <option value="internal">internal</option>
+                <option value="private">private</option>
+              </select>
+            </label>
+            <label class="wide">Mensagem
+              <textarea id="chat-message" required placeholder="Escreva sua mensagem..."></textarea>
+            </label>
+          </div>
+          <div class="actions">
+            <button id="chat-send" type="submit">Enviar mensagem</button>
+            <span id="chat-provider" class="muted" aria-live="polite"></span>
+          </div>
+          <p id="chat-status" class="status-line" role="status"></p>
+        </form>
+        <div class="card">
+          <h3>Resposta</h3>
+          <pre id="chat-output" aria-live="polite">A resposta aparecerá aqui.</pre>
+        </div>
+      </section>
+
+      <section id="tab-pipeline" class="panel" aria-labelledby="pipeline-title" hidden>
+        <h2 id="pipeline-title">Pipeline de quatro Gates</h2>
+        <p class="panel-intro">Gera diffs revisáveis. Nada é aplicado automaticamente; a decisão humana conclui a revisão do Gate 4.</p>
+        <form id="pipeline-form">
+          <div class="form-grid">
+            <label class="wide">Objetivo
+              <textarea id="task-objective" required placeholder="Descreva a tarefa para o pipeline..."></textarea>
+            </label>
+            <label class="wide">Arquivos permitidos (um caminho por linha)
+              <textarea id="task-files" required placeholder="app/example.py&#10;tests/test_example.py"></textarea>
+            </label>
+            <label>Classe de dados
+              <select id="task-class">
+                <option value="public">public</option>
+                <option value="internal" selected>internal</option>
+                <option value="private">private</option>
+              </select>
+            </label>
+            <label>Tier mínimo
+              <select id="task-tier">
+                <option value="T1">T1</option>
+                <option value="T2" selected>T2</option>
+                <option value="T3">T3</option>
+              </select>
+            </label>
+            <label class="wide">Critérios de aceite (opcional, um por linha)
+              <textarea id="task-criteria" placeholder="O teste focado passa"></textarea>
+            </label>
+          </div>
+          <div class="actions">
+            <button id="pipeline-run" type="submit">Executar pipeline</button>
+          </div>
+          <p id="pipeline-status" class="status-line" role="status"></p>
+        </form>
+        <div id="pipeline-results" class="result-grid" aria-live="polite"></div>
+        <section id="approval-panel" class="card" hidden>
+          <div class="section-heading">
+            <h3>Decisão humana do Gate 4</h3>
+            <span id="approval-run" class="badge"></span>
+          </div>
+          <div class="form-grid">
+            <label>Revisor
+              <input id="approval-reviewer" value="Revisor local" maxlength="128">
+            </label>
+            <label>Notas (opcional)
+              <input id="approval-notes" maxlength="1000" placeholder="Observações da revisão">
+            </label>
+          </div>
+          <div class="actions approval-actions">
+            <button id="approve-run" type="button">Aprovar</button>
+            <button id="reject-run" class="danger" type="button">Reprovar</button>
+          </div>
+          <p id="approval-status" class="status-line" role="status"></p>
+        </section>
+      </section>
+
+      <section id="tab-monitor" class="panel" aria-labelledby="monitor-title" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="monitor-title">Monitor de provedores &amp; cotas</h2>
+            <p class="panel-intro">Atualização automática a cada 10 segundos; nenhuma chave ou payload é exibido.</p>
+          </div>
+          <button id="refresh-monitor" class="secondary" type="button">Atualizar agora</button>
+        </div>
+        <p id="monitor-status" class="status-line" role="status"></p>
+        <div class="section-heading"><h3>Pool e cotas restantes</h3></div>
+        <div id="providers-table" class="table-wrap"></div>
+        <div class="section-heading"><h3>Últimas chamadas e revezamento</h3></div>
+        <div id="telemetry-table" class="table-wrap"></div>
+        <div class="section-heading"><h3>Execuções do Pipeline</h3></div>
+        <div id="runs-table" class="table-wrap"></div>
+      </section>
+    </main>
+    <footer>Execute a API localmente, de preferência vinculada a <code>127.0.0.1</code>. Classes de dados e tiers continuam sendo aplicados pelo Gateway.</footer>
+  </div>
+
+  <script>
+    "use strict";
+    const keyInput = document.getElementById("gateway-key");
+    const keyHint = document.getElementById("key-hint");
+    const saveKeyButton = document.getElementById("save-key");
+    const STORAGE_KEY = "blueprint.gatewayApiKey";
+    let activeRunId = null;
+    let monitorTimer = null;
+
+    function savedKey() {
+      return sessionStorage.getItem(STORAGE_KEY) || "";
+    }
+
+    function setStatus(element, message, kind) {
+      element.textContent = message;
+      element.className = `status-line${kind ? ` ${kind}` : ""}`;
+    }
+
+    function showStoredKeyHint() {
+      keyHint.textContent = savedKey()
+        ? "Chave salva somente até esta aba/sessão ser encerrada."
+        : "A chave fica apenas nesta sessão do navegador.";
+    }
+
+    keyInput.value = savedKey();
+    showStoredKeyHint();
+    saveKeyButton.addEventListener("click", () => {
+      const value = keyInput.value.trim();
+      if (value) {
+        sessionStorage.setItem(STORAGE_KEY, value);
+      } else {
+        sessionStorage.removeItem(STORAGE_KEY);
+      }
+      keyInput.value = savedKey();
+      showStoredKeyHint();
+      setStatus(document.getElementById("monitor-status"), "Chave da sessão atualizada.", "success");
+    });
+
+    async function apiRequest(path, options = {}) {
+      const key = savedKey();
+      if (!key) throw new Error("Informe e salve a GATEWAY_API_KEY antes de chamar a API.");
+      const headers = new Headers(options.headers || {});
+      headers.set("Authorization", `Bearer ${key}`);
+      if (options.body && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+      const response = await fetch(path, { ...options, headers });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error?.message || `A API respondeu HTTP ${response.status}.`);
+      }
+      return { response, data };
+    }
+
+    function addCell(row, value) {
+      const cell = document.createElement("td");
+      cell.textContent = value === null || value === undefined ? "—" : String(value);
+      row.appendChild(cell);
+    }
+
+    function renderTable(container, headers, rows, emptyMessage) {
+      container.replaceChildren();
+      if (!rows.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = emptyMessage;
+        container.appendChild(empty);
+        return;
+      }
+      const table = document.createElement("table");
+      const head = document.createElement("thead");
+      const headerRow = document.createElement("tr");
+      headers.forEach((value) => {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.textContent = value;
+        headerRow.appendChild(cell);
+      });
+      head.appendChild(headerRow);
+      table.appendChild(head);
+      const body = document.createElement("tbody");
+      rows.forEach((values) => {
+        const row = document.createElement("tr");
+        values.forEach((value) => addCell(row, value));
+        body.appendChild(row);
+      });
+      table.appendChild(body);
+      container.appendChild(table);
+    }
+
+    function quotaText(usage) {
+      return `${usage?.remaining ?? "—"} / ${usage?.limit ?? "—"}`;
+    }
+
+    function providerStatus(provider) {
+      if (provider.status === "cooldown") {
+        return `cooldown${provider.last_error ? ` · ${provider.last_error}` : ""}`;
+      }
+      if (provider.availability === "missing_credentials") return "sem chave configurada";
+      if (provider.status === "disabled") return "desativado";
+      return provider.status;
+    }
+
+    async function refreshMonitor() {
+      const status = document.getElementById("monitor-status");
+      try {
+        const { data } = await apiRequest("/api/dashboard/status");
+        const providers = data.providers || [];
+        renderTable(
+          document.getElementById("providers-table"),
+          ["Provedor / modelo", "Status", "Tier", "Classes", "RPM restante", "RPD restante"],
+          providers.map((provider) => [
+            `${provider.provider} · ${provider.model}`,
+            providerStatus(provider),
+            provider.tier,
+            (provider.data_classes || []).join(", "),
+            quotaText(provider.quota?.requests_per_minute),
+            quotaText(provider.quota?.requests_per_day),
+          ]),
+          "Nenhum provedor configurado."
+        );
+        renderTable(
+          document.getElementById("telemetry-table"),
+          ["Horário", "Provedor / modelo", "Alias", "Classe", "Latência", "Status"],
+          (data.recent_telemetry || []).map((event) => [
+            event.timestamp,
+            `${event.provider} / ${event.model}`,
+            event.alias,
+            event.data_class,
+            event.latency_ms === null ? "—" : `${event.latency_ms} ms`,
+            event.status,
+          ]),
+          "Nenhuma chamada concluída registrada."
+        );
+        renderTable(
+          document.getElementById("runs-table"),
+          ["Atualizado", "Run ID", "Task ID", "Estado"],
+          (data.pipeline_runs || []).map((run) => [
+            run.updated_at,
+            run.run_id,
+            run.task_id,
+            run.state,
+          ]),
+          "Nenhuma execução aguardando aprovação ou concluída."
+        );
+        setStatus(status, `Atualizado em ${new Date().toLocaleTimeString()}.`, "success");
+      } catch (error) {
+        setStatus(status, error.message, "error");
+      }
+    }
+
+    document.querySelectorAll("[data-tab]").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("[data-tab]").forEach((item) => {
+          item.setAttribute("aria-selected", String(item === button));
+        });
+        document.querySelectorAll("main > section").forEach((section) => {
+          section.hidden = section.id !== `tab-${button.dataset.tab}`;
+        });
+        if (button.dataset.tab === "monitor") refreshMonitor();
+      });
+    });
+
+    document.getElementById("refresh-monitor").addEventListener("click", refreshMonitor);
+    monitorTimer = window.setInterval(() => {
+      const monitor = document.getElementById("tab-monitor");
+      if (!monitor.hidden && savedKey()) refreshMonitor();
+    }, 10000);
+    window.addEventListener("pagehide", () => window.clearInterval(monitorTimer));
+
+    document.getElementById("chat-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = document.getElementById("chat-status");
+      const output = document.getElementById("chat-output");
+      const providerLabel = document.getElementById("chat-provider");
+      const button = document.getElementById("chat-send");
+      button.disabled = true;
+      providerLabel.textContent = "";
+      setStatus(status, "Enviando ao Gateway...", "");
+      try {
+        const { response, data } = await apiRequest("/v1/chat/completions", {
+          method: "POST",
+          headers: { "X-Data-Class": document.getElementById("chat-class").value },
+          body: JSON.stringify({
+            model: document.getElementById("chat-alias").value,
+            messages: [{ role: "user", content: document.getElementById("chat-message").value }],
+          }),
+        });
+        const provider = response.headers.get("X-Provider-Name") || "desconhecido";
+        const model = response.headers.get("X-Provider-Model") || "desconhecido";
+        providerLabel.textContent = `Atendido por ${provider} · ${model}`;
+        const message = data.choices?.[0]?.message;
+        output.textContent = message?.content ?? JSON.stringify(message?.tool_calls || data, null, 2);
+        setStatus(status, "Resposta recebida.", "success");
+      } catch (error) {
+        setStatus(status, error.message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    function appendCard(container, title, body, className = "") {
+      const card = document.createElement("article");
+      card.className = `card${className ? ` ${className}` : ""}`;
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+      card.appendChild(heading);
+      const pre = document.createElement("pre");
+      pre.textContent = typeof body === "string" ? body : JSON.stringify(body, null, 2);
+      card.appendChild(pre);
+      container.appendChild(card);
+    }
+
+    function showPipelineResult(data) {
+      const container = document.getElementById("pipeline-results");
+      container.replaceChildren();
+      appendCard(container, "Execução", {
+        run_id: data.run_id,
+        state: data.state,
+        documentation_status: data.documentation_status,
+        diagnostics: data.diagnostics,
+      });
+      if (data.diffs?.length) appendCard(container, "Diffs do Gate 2", data.diffs.join("\n"));
+      if (data.qa_report) appendCard(container, "Relatório QA do Gate 3", data.qa_report);
+      for (const proposal of data.documentation_proposals || []) {
+        appendCard(container, `Gate 4 · ${proposal.doc_type}`, {
+          target_file: proposal.target_file,
+          evidence_sources: proposal.evidence_sources,
+          content_markdown: proposal.content_markdown,
+        });
+      }
+      if (data.documentation_diffs?.length) {
+        appendCard(container, "Diffs da documentação", data.documentation_diffs.join("\n"));
+      }
+      const approvalPanel = document.getElementById("approval-panel");
+      const awaitingGate4 = data.documentation_status === "pending_human_approval"
+        && (data.documentation_proposals || []).length > 0;
+      approvalPanel.hidden = !awaitingGate4;
+      activeRunId = awaitingGate4 ? data.run_id : null;
+      document.getElementById("approval-run").textContent = activeRunId || "";
+      setStatus(
+        document.getElementById("approval-status"),
+        awaitingGate4 ? "A proposta aguarda uma decisão humana." : "",
+        ""
+      );
+    }
+
+    document.getElementById("pipeline-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = document.getElementById("pipeline-status");
+      const button = document.getElementById("pipeline-run");
+      const allowedFiles = document.getElementById("task-files").value
+        .split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+      const acceptanceCriteria = document.getElementById("task-criteria").value
+        .split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+      button.disabled = true;
+      setStatus(status, "Executando Gates 1–4...", "");
+      try {
+        const { data } = await apiRequest("/pipeline/run", {
+          method: "POST",
+          body: JSON.stringify({
+            task_spec: {
+              task_id: `ui-${Date.now()}`,
+              objective: document.getElementById("task-objective").value,
+              allowed_files: allowedFiles,
+              acceptance_criteria: acceptanceCriteria,
+              data_class: document.getElementById("task-class").value,
+              min_tier: document.getElementById("task-tier").value,
+            },
+          }),
+        });
+        showPipelineResult(data);
+        setStatus(status, "Pipeline concluído.", "success");
+      } catch (error) {
+        setStatus(status, error.message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    async function decideApproval(approved) {
+      const status = document.getElementById("approval-status");
+      if (!activeRunId) return;
+      try {
+        const { data } = await apiRequest(`/pipeline/runs/${encodeURIComponent(activeRunId)}/approve`, {
+          method: "POST",
+          body: JSON.stringify({
+            approved,
+            reviewer: document.getElementById("approval-reviewer").value,
+            notes: document.getElementById("approval-notes").value,
+          }),
+        });
+        setStatus(status, `Execução ${data.state}.`, "success");
+        document.getElementById("approval-panel").hidden = true;
+        activeRunId = null;
+        refreshMonitor();
+      } catch (error) {
+        setStatus(status, error.message, "error");
+      }
+    }
+
+    document.getElementById("approve-run").addEventListener("click", () => decideApproval(true));
+    document.getElementById("reject-run").addEventListener("click", () => decideApproval(false));
+  </script>
+</body>
+</html>

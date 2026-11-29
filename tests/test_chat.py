@@ -17,7 +17,7 @@ from app.models_config import (
 )
 from app.quota import ProviderQuotaManager
 from app.resilience import ProviderHealthRegistry, ResilienceSettings
-from app.routing import is_loopback_url, resolve_alias
+from app.routing import eligible_candidates, is_loopback_url, resolve_alias
 from app.telemetry import TelemetryStore, TelemetryStoreError
 
 client = TestClient(app)
@@ -438,11 +438,33 @@ def test_unknown_data_class_is_private_and_prompt_is_not_logged(
     assert "test-gateway-key" not in caplog.text
 
 
-def test_cloud_providers_are_not_configured() -> None:
+def test_cloud_providers_are_skipped_when_api_keys_are_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for key in (
+        "GEMINI_API_KEY",
+        "GROQ_API_KEY",
+        "CEREBRAS_API_KEY",
+        "OPENROUTER_API_KEY",
+    ):
+        monkeypatch.setenv(key, "")
     config = load_models_config()
 
-    assert set(config.providers) == {"ollama_local"}
-    assert all(provider.provider == "ollama" for provider in config.providers.values())
+    assert {
+        "gemini_flash",
+        "groq_llama",
+        "cerebras_llama",
+        "openrouter_llama",
+        "ollama_qwen_coder",
+        "ollama_llama",
+    } == set(config.providers)
+    assert [
+        candidate.name
+        for candidate in eligible_candidates(config, "local", "public")
+    ] == ["ollama_llama", "ollama_qwen_coder"]
+    with pytest.raises(HTTPException) as error:
+        eligible_candidates(config, "rapido", "public")
+    assert error.value.status_code == 503
 
 
 def test_private_data_cannot_route_to_remote_provider() -> None:
@@ -856,6 +878,8 @@ def test_cline_streaming_emits_openai_sse_chunks(
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers["cache-control"] == "no-cache"
     assert response.headers["x-accel-buffering"] == "no"
+    assert response.headers["x-provider-name"] == "ollama"
+    assert response.headers["x-provider-model"] == "llama3.1:8b"
     assert response.text.endswith("data: [DONE]\n\n")
 
     events = [

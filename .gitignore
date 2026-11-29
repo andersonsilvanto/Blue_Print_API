@@ -13,3 +13,6 @@ htmlcov/
 *.sqlite3
 *.db
 workspace_saida/
+*.pdf
+!docs/
+!docs/*.pdf

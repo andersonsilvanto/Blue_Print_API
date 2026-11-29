@@ -4,7 +4,13 @@ from urllib.parse import urlparse
 
 from fastapi import HTTPException, status
 
-from app.models_config import TIER_RANK, DataClass, ModelsConfig, Tier
+from app.models_config import (
+    TIER_RANK,
+    DataClass,
+    ModelsConfig,
+    Tier,
+    provider_credentials_available,
+)
 
 
 def is_loopback_url(url: str) -> bool:
@@ -74,6 +80,7 @@ def eligible_candidates(
         if (
             provider is not None
             and provider.enabled
+            and provider_credentials_available(provider)
             and (
                 data_class != "private"
                 or (

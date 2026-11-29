@@ -10,9 +10,22 @@ from uuid import uuid4
 
 import litellm
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 from openai import APIError as ProviderAPIError
 from pydantic import (
     BaseModel,
@@ -29,6 +42,7 @@ from app.models_config import (
     ProviderConfig,
     get_telemetry_retention_days,
     load_models_config,
+    provider_credentials_available,
 )
 from app.pipeline.contracts import (
     ApprovalDecision,
@@ -53,12 +67,14 @@ from app.routing import ProviderCandidate
 from app.security import require_gateway_key
 from app.telemetry import TelemetryStore, TelemetryStoreError
 from app.telemetry.store import (
+    DashboardTelemetryEvent,
     TelemetryErrorCode,
     TelemetryResult,
     purge_expired_telemetry,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+UI_FILE = PROJECT_ROOT / "app" / "ui" / "index.html"
 logger = logging.getLogger(__name__)
 telemetry_store = TelemetryStore(
     PROJECT_ROOT / "data" / "telemetry.sqlite3",
@@ -293,26 +309,40 @@ def health_providers(config: ModelsConfigDependency) -> dict[str, list[dict[str,
         health = provider_health_registry.snapshot(name)
         quota = provider_quota_manager.snapshot(name, provider)
         enabled = provider.enabled
+        credentials_available = provider_credentials_available(provider)
         providers.append(
             {
                 "name": name,
+                "provider": provider.provider,
+                "model": provider.model,
                 "tier": provider.tier,
                 "data_classes": provider.data_classes,
                 "status": (
                     "disabled"
-                    if not enabled
+                    if not enabled or not credentials_available
                     else health.status
+                ),
+                "availability": (
+                    "ready"
+                    if enabled and credentials_available
+                    else "disabled"
+                    if not enabled
+                    else "missing_credentials"
                 ),
                 "consecutive_failures": health.consecutive_failures,
                 "last_error": health.last_error,
                 "cooldown_seconds_remaining": (
                     round(health.cooldown_seconds_remaining, 1)
-                    if enabled
+                    if enabled and credentials_available
                     else 0.0
                 ),
                 "cooldown_expires_at": (
                     health.cooldown_expires_at.isoformat()
-                    if enabled and health.cooldown_expires_at is not None
+                    if (
+                        enabled
+                        and credentials_available
+                        and health.cooldown_expires_at is not None
+                    )
                     else None
                 ),
                 "quota": {
@@ -339,6 +369,16 @@ def health_providers(config: ModelsConfigDependency) -> dict[str, list[dict[str,
     return {"providers": providers}
 
 
+@app.get("/", include_in_schema=False)
+def dashboard_root() -> RedirectResponse:
+    return RedirectResponse("/ui")
+
+
+@app.get("/ui", include_in_schema=False)
+def dashboard_ui() -> FileResponse:
+    return FileResponse(UI_FILE, media_type="text/html")
+
+
 @app.get("/v1/models")
 def list_models(config: ModelsConfigDependency) -> dict[str, Any]:
     return {
@@ -352,6 +392,47 @@ def list_models(config: ModelsConfigDependency) -> dict[str, Any]:
 
 def get_pipeline_supervisor() -> PipelineSupervisor:
     return PipelineSupervisor()
+
+
+@app.get("/api/dashboard/status")
+def dashboard_status(
+    config: ModelsConfigDependency,
+    supervisor: Annotated[
+        PipelineSupervisor,
+        Depends(get_pipeline_supervisor),
+    ],
+) -> dict[str, Any]:
+    try:
+        recent_telemetry: list[DashboardTelemetryEvent] = (
+            telemetry_store.list_recent_events(limit=20)
+        )
+        pipeline_runs = supervisor.list_dashboard_runs(limit=20)
+    except TelemetryStoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=openai_error(
+                "Dashboard telemetry is unavailable.",
+                "service_unavailable",
+                "dashboard_telemetry_unavailable",
+            ),
+        ) from exc
+    except PipelineStateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=openai_error(
+                "Pipeline run history is unavailable.",
+                "service_unavailable",
+                "pipeline_history_unavailable",
+            ),
+        ) from exc
+
+    return {
+        "providers": health_providers(config)["providers"],
+        "recent_telemetry": [
+            event.model_dump(mode="json") for event in recent_telemetry
+        ],
+        "pipeline_runs": pipeline_runs,
+    }
 
 
 @app.post("/pipeline/run", response_model=PipelineRunResponse)
@@ -635,6 +716,7 @@ def _build_completion_options(
 def create_chat_completion(
     body: ChatCompletionRequest,
     config: ModelsConfigDependency,
+    http_response: Response,
     x_data_class: Annotated[str | None, Header(alias="X-Data-Class")] = None,
 ) -> dict[str, Any] | JSONResponse | StreamingResponse:
     data_class: DataClass = (
@@ -750,11 +832,13 @@ def create_chat_completion(
             ),
         )
 
-    response = result.response
+    provider_response = result.response
+    http_response.headers["X-Provider-Name"] = result.candidate.target.provider
+    http_response.headers["X-Provider-Model"] = result.candidate.target.model
     if body.stream:
         return StreamingResponse(
             _stream_chat_chunks(
-                response,
+                provider_response,
                 body.model,
                 event_id,
                 started_at,
@@ -764,13 +848,18 @@ def create_chat_completion(
                 result.attempts,
             ),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+                "X-Provider-Name": result.candidate.target.provider,
+                "X-Provider-Model": result.candidate.target.model,
+            },
         )
 
     response_data = (
-        response.model_dump(exclude_none=True)
-        if hasattr(response, "model_dump")
-        else response
+        provider_response.model_dump(exclude_none=True)
+        if hasattr(provider_response, "model_dump")
+        else provider_response
     )
     choices = response_data.get("choices", []) if isinstance(response_data, dict) else []
     if not isinstance(choices, list) or not choices:

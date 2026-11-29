@@ -62,3 +62,22 @@
 - Adicionado `POST /pipeline/runs/{run_id}/approve`, protegido por Bearer Token, com transições formais para `APROVADA`/`REPROVADA`. Apenas execuções aguardando revisão do Gate 4 aceitam decisão; estado incorreto ou decisão duplicada retorna HTTP 409. Reviewer e notas não são persistidos em texto claro.
 - `README.md` atualizado com o fluxo Gate 1 → Gate 2 → Gate 3 → Gate 4 e o endpoint de aprovação.
 - Validação final: 91 testes passaram; `ruff check .` passou; `pip check` sem dependências quebradas; `git diff --check` e validação JSON do estado passaram.
+
+## FASE 5 — BLOCO 1
+
+- Configurados os aliases `raciocinio` (T1), `rapido` (T2) e `local` (T3), com Gemini, Groq, Cerebras e OpenRouter via variáveis de ambiente e dois modelos Ollama habilitados.
+- `ProviderConfig.api_key_env` indica a variável de credencial exigida sem persistir seu valor. Candidatos cloud sem chave preenchida são removidos antes do Gateway; tier e classe continuam sendo verificados. O pool cloud está configurado apenas para `public`; Ollama suporta `public`, `internal` e `private`.
+- Adicionado `GET /api/dashboard/status` autenticado, consolidando saúde e cotas, as últimas 20 execuções concluídas da telemetria (somente campos operacionais) e resumos de runs do pipeline aguardando decisão ou concluídos.
+- Adicionada UI HTML/CSS/JavaScript Vanilla autocontida em `app/ui/index.html`, servida publicamente em `GET /ui`; `/` redireciona à interface. O token fica em `sessionStorage` e é enviado como Bearer a todos os endpoints protegidos.
+- A UI oferece chat multi-alias com provedor/modelo retornados nos headers da resposta, execução/revisão dos Gates 1–4, aprovação/reprovação humana e monitoramento periódico de providers, cotas, cooldown e histórico.
+- README atualizado com pool, variáveis, limites de privacidade, painel e endpoints. Validação: 96 testes passaram; `ruff check .` e `pip check` passaram; `/ui` retornou HTTP 200 no navegador; JSON/YAML válidos e `git diff --check` sem erros.
+
+## FASE 5 — BLOCO 2
+
+- Criado `app/cli.py` com subcomandos `providers`, `chat`, `pipeline` e `approve`, além de modo interativo contínuo. O cliente usa `httpx`, obtém `GATEWAY_API_KEY` do ambiente ou `.env`, envia Bearer em todas as chamadas e mostra o provedor/modelo que respondeu ao chat.
+- `pipeline` envia uma `TaskSpec` tipada, exibe o resumo dos quatro Gates e diffs revisáveis; `approve` registra decisão humana após confirmação interativa ou parâmetro explícito. O CLI não aplica diffs nem executa código proposto.
+- Criados os launchers Windows `scripts/iniciar_orquestradora.bat` e `.ps1`. O PowerShell prepara `.env` sem imprimir chaves em logs, gera uma chave criptograficamente segura quando ausente ou `change-me`, inicia Uvicorn somente se a porta 8000 estiver livre, aguarda `/health` autenticado e abre `/ui`.
+- Movido o documento v3.2 para `docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf`; `.gitignore` mantém PDFs na raiz ignorados e permite PDFs em `docs/`. `docs/INDEX.md` aponta a v3.2 como vigente. Não foram removidas duplicatas históricas da pasta `docs/`; não há PDF na raiz do repositório.
+- README documenta a GUI, o terminal, o launcher Windows e o documento vigente.
+- Validação final da Fase 5 (Blocos 1 e 2): `.venv\Scripts\python.exe -m pytest -q` — 103 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado; parser PowerShell, ajuda do CLI, JSON/YAML e `git diff --check` aprovados.
+- Sem chamada a provedor cloud, execução do launcher real ou `git push`. O launcher foi verificado por parser e testes estáticos; o fluxo HTTP do CLI foi testado com transporte mockado.

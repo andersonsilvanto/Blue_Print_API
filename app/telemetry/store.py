@@ -68,6 +68,18 @@ class TelemetryResult(BaseModel):
         return self
 
 
+class DashboardTelemetryEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    timestamp: datetime
+    provider: str
+    model: str
+    alias: str
+    data_class: DataClass
+    latency_ms: int | None = Field(default=None, ge=0)
+    status: Literal["success", "error"]
+
+
 class TelemetryStore:
     def __init__(self, database_path: Path, allowed_root: Path) -> None:
         root = allowed_root.resolve()
@@ -170,6 +182,38 @@ class TelemetryStore:
                 (cutoff.isoformat(),),
             )
             return cursor.rowcount
+
+    def list_recent_events(
+        self,
+        limit: int = 20,
+    ) -> list[DashboardTelemetryEvent]:
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer between 1 and 100.")
+
+        with self._database() as connection:
+            rows = connection.execute(
+                """
+                SELECT timestamp, provider, model, alias, data_class,
+                       latency_ms, status
+                FROM telemetry_events
+                WHERE status IN ('success', 'error')
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [
+            DashboardTelemetryEvent(
+                timestamp=row[0],
+                provider=row[1],
+                model=row[2],
+                alias=row[3],
+                data_class=row[4],
+                latency_ms=row[5],
+                status=row[6],
+            )
+            for row in rows
+        ]
 
     @contextmanager
     def _database(self) -> Iterator[sqlite3.Connection]:

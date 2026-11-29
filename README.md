@@ -35,10 +35,18 @@ Blue_Print_API/
 │   │   ├── contracts.py     # Contratos Pydantic das tarefas, Gates e propostas de diff
 │   │   ├── supervisor.py    # Máquina de estados persistente e orquestração do pipeline
 │   │   ├── gate1_spec.py    # Gate 1: especificação estruturada
-│   │   └── gate2_coder.py   # Gate 2: proposta de código em dry-run
-│   └── telemetry/
-│       ├── __init__.py
-│       └── store.py         # SQLite allowlist para metadados operacionais
+│   │   ├── gate2_coder.py   # Gate 2: proposta de código em dry-run
+│   │   ├── gate3_qa.py      # Gate 3: QA estático e sandbox isolado
+│   │   └── gate4_docs.py    # Gate 4: documentação verificável
+│   ├── telemetry/
+│   │   ├── __init__.py
+│   │   └── store.py         # SQLite allowlist para metadados operacionais
+│   ├── cli.py               # Terminal interativo para o Gateway local
+│   └── ui/
+│       └── index.html       # Painel local autocontido, sem Node/npm
+├── scripts/
+│   ├── iniciar_orquestradora.bat
+│   └── iniciar_orquestradora.ps1
 ├── config/
 │   └── models.yaml          # Configuração YAML central de aliases e provedores de IA
 ├── tests/
@@ -48,8 +56,14 @@ Blue_Print_API/
 │   ├── test_resilience.py   # Retentativas, fallback e cooldown
 │   ├── test_quota_evaluator.py # Cotas e avaliador de provedores
 │   ├── test_pipeline_gate1.py  # Contratos, Gate 1 e evidências da Supervisora
-│   └── test_pipeline_gate2.py  # Escopo, diffs dry-run e endpoint do pipeline
-├── docs/                    # Documentos técnicos e especificações do projeto
+│   ├── test_pipeline_gate2.py  # Escopo, diffs dry-run e endpoint do pipeline
+│   ├── test_pipeline_gate3.py  # QA estático e sandbox isolado
+│   ├── test_pipeline_gate4.py  # Documentação e aprovação humana
+│   ├── test_ui_dashboard.py    # Interface, histórico e failover por credencial
+│   └── test_cli_launcher.py    # CLI, launcher e organização documental
+├── docs/
+│   ├── INDEX.md              # Índice; documento consolidado v3.2 vigente
+│   └── Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf
 ├── requirements-dev.lock    # Dependências fixadas do projeto (Lockfile)
 ├── .env.example             # Exemplo de variáveis de ambiente
 └── README.md                # Documentação oficial do projeto
@@ -107,6 +121,10 @@ Blue_Print_API/
    Exemplo de conteúdo para o `.env`:
    ```env
    GATEWAY_API_KEY=sua-chave-secreta-aqui
+   GEMINI_API_KEY=
+   GROQ_API_KEY=
+   CEREBRAS_API_KEY=
+   OPENROUTER_API_KEY=
    TELEMETRY_RETENTION_DAYS=30
    PROVIDER_MAX_ATTEMPTS=3
    PROVIDER_FAILURE_THRESHOLD=3
@@ -115,10 +133,12 @@ Blue_Print_API/
    PROVIDER_BACKOFF_MAX_SECONDS=8
    ```
    A telemetria é removida automaticamente na inicialização quando ultrapassa o prazo configurado (30 dias por padrão).
-   As chamadas ao provedor tentam no máximo três vezes, respeitam `Retry-After` para HTTP 429 e aplicam backoff exponencial com jitter para falhas transitórias. Provedores com falhas consecutivas entram em cooldown temporário; esses limites podem ser ajustados pelas variáveis acima.
+   As chamadas ao provedor tentam no máximo três vezes, respeitam `Retry-After` para HTTP 429 e aplicam backoff exponencial com jitter para falhas transitórias. Provedores com falhas consecutivas entram em cooldown temporário; esses limites podem ser ajustados pelas variáveis acima. As chaves cloud são opcionais: se vazias ou ausentes, o Gateway ignora o candidato sem revelar a variável nem tentar chamá-lo. Ollama local não exige chave.
 
 5. **Ajuste o arquivo de configuração de modelos (`config/models.yaml`)**:
-   Garanta que os provedores desejados estejam habilitados e mapeados nos aliases correspondentes. Cada provedor aceita `rpm_limit`, `rpd_limit`, `max_tokens_per_request`, `last_validated` e `privacy_policy_approved`. Os limites omitidos usam tetos locais conservadores de 60 requisições/minuto, 1000/dia e 4096 tokens por requisição; eles não representam cotas verificadas do fornecedor. Registre a data e a aprovação de política somente após revisão humana.
+   A configuração padrão contém os aliases `raciocinio` (T1), `rapido` (T2) e `local` (T3), com candidatos Gemini, Groq, Cerebras, OpenRouter e dois modelos Ollama locais. O pool de nuvem só aceita `public`; os modelos Ollama aceitam `public`, `internal` e `private`. A chave associada por `api_key_env` precisa estar preenchida no ambiente para que o candidato cloud participe do roteamento. Disponibilidade, preços e limites gratuitos dependem do fornecedor e podem mudar; a configuração não certifica nem garante cotas gratuitas.
+
+   Cada provedor aceita `rpm_limit`, `rpd_limit`, `max_tokens_per_request`, `last_validated` e `privacy_policy_approved`. Os limites omitidos usam tetos locais conservadores de 60 requisições/minuto, 1000/dia e 4096 tokens por requisição; eles não representam cotas verificadas do fornecedor. Registre a data e a aprovação de política somente após revisão humana.
 
    As chamadas são contabilizadas por provedor/modelo em janelas UTC de minuto e dia. Quando não há cota configurada disponível, a API responde HTTP 429 com `BLOQUEADA_POR_COTA` e não rebaixa o tier.
 
@@ -133,6 +153,28 @@ Para iniciar o servidor de desenvolvimento localmente com Uvicorn:
 ```bash
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
+
+Abra `http://127.0.0.1:8000/ui` para usar o painel visual local; `/` redireciona para a mesma interface. A página é HTML/CSS/JavaScript autocontida e não requer Node/npm. A própria página não exige token; APIs continuam protegidas e o painel guarda `GATEWAY_API_KEY` apenas em `sessionStorage` durante a sessão do navegador. Mantenha o servidor vinculado a loopback ao usar essa interface.
+
+### Abrir com um clique no Windows
+
+Execute `scripts\iniciar_orquestradora.bat` ou `scripts\iniciar_orquestradora.ps1`. O launcher copia `.env.example` para `.env` quando necessário, substitui `GATEWAY_API_KEY=change-me` por uma chave aleatória segura, inicia Uvicorn em segundo plano apenas se a porta local estiver livre, aguarda o health check autenticado e abre `http://127.0.0.1:8000/ui`. A chave atual é exibida no console do launcher para inserção na interface; trate essa saída como segredo. O servidor permanece vinculado a `127.0.0.1`.
+
+### Terminal interativo
+
+O CLI usa o `httpx` já instalado pelo projeto e não requer Node/npm ou `rich`. Ele obtém `GATEWAY_API_KEY` do ambiente ou do `.env`, sem mostrá-la:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.cli
+.\.venv\Scripts\python.exe -m app.cli providers
+.\.venv\Scripts\python.exe -m app.cli chat --alias rapido --data-class public --message "Olá"
+.\.venv\Scripts\python.exe -m app.cli pipeline --objective "Revisar o módulo" --files app\module.py tests\test_module.py --tier T2 --data-class internal
+.\.venv\Scripts\python.exe -m app.cli approve <run_id>
+```
+
+Sem subcomando, o CLI abre um prompt interativo com `providers`, `chat`, `pipeline`, `approve`, `help` e `quit`. O comando `pipeline` imprime os diffs revisáveis, o resultado do QA e as propostas Gate 4; `approve` solicita uma decisão humana se `--decision` não for informado. O CLI não aplica diffs nem executa código proposto.
+
+O documento normativo vigente é a v3.2, listado em [`docs/INDEX.md`](docs/INDEX.md).
 
 ---
 
@@ -184,11 +226,16 @@ Todas as rotas protegidas exigem o cabeçalho de autorização HTTP Bearer:
 - **Rota**: `GET /health/providers`
 - **Descrição**: Retorna tier, classes de dados permitidas, estado `healthy`, `cooldown` ou `disabled` e uso/limites atuais de RPM/RPD para cada provedor configurado. A resposta não inclui URLs nem credenciais.
 
-### 3. Chat Completions (OpenAI-compatible)
-- **Rota**: `POST /v1/chat/completions` (conforme especificação LiteLLM/OpenAI integrada em `app/main.py`)
-- **Descrição**: Encaminha requisições síncronas ou em streaming SSE conforme alias, classe de dados e tier. Preserva `tools`, `tool_choice` e `tool_calls`; a API encaminha as ferramentas ao modelo, mas não as executa.
+### 3. Painel e status consolidado
+- **Interface**: `GET /ui` (página pública estática; `/` redireciona para `/ui`).
+- **API**: `GET /api/dashboard/status` (Bearer Token obrigatório).
+- **Descrição**: Consolida o estado seguro dos provedores e cotas, as últimas 20 execuções da telemetria (somente metadados), e execuções do pipeline aguardando aprovação ou concluídas. Chaves, prompts e respostas nunca são retornados.
 
-### 4. Pipeline inicial (Gates 1, 2, 3, 4a e 4b)
+### 4. Chat Completions (OpenAI-compatible)
+- **Rota**: `POST /v1/chat/completions` (conforme especificação LiteLLM/OpenAI integrada em `app/main.py`)
+- **Descrição**: Encaminha requisições síncronas ou em streaming SSE conforme alias, classe de dados e tier. Preserva `tools`, `tool_choice` e `tool_calls`; a API encaminha as ferramentas ao modelo, mas não as executa. Respostas incluem `X-Provider-Name` e `X-Provider-Model` para identificar o candidato que atendeu a chamada.
+
+### 5. Pipeline inicial (Gates 1, 2, 3, 4a e 4b)
 - **Rota**: `POST /pipeline/run`
 - **Autenticação**: Bearer Token do gateway.
 - **Entrada**: objeto `task_spec` com objetivo, critérios de aceite, `allowed_files`, `data_class` e `min_tier`. Os aliases opcionais `gate1_alias` e `gate2_alias` usam `raciocinio` e `rapido` por padrão.
@@ -217,7 +264,7 @@ Exemplo de requisição:
 }
 ```
 
-### 5. Aprovação humana do pipeline
+### 6. Aprovação humana do pipeline
 - **Rota**: `POST /pipeline/runs/{run_id}/approve`
 - **Autenticação**: Bearer Token do gateway.
 - **Entrada**: `{"approved": true, "reviewer": "Anderson Silvanto", "notes": "Revisado"}`.

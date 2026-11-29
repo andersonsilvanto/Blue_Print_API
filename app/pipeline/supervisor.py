@@ -115,6 +115,33 @@ class PipelineSupervisor:
         except ValidationError as exc:
             raise PipelineStateError("The persisted pipeline state is invalid.") from exc
 
+    def list_dashboard_runs(self, limit: int = 20) -> list[dict[str, str]]:
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer between 1 and 100.")
+
+        dashboard_states = {
+            TaskState.AGUARDANDO_APROVACAO_HUMANA,
+            TaskState.APROVADA,
+            TaskState.REPROVADA,
+            TaskState.BLOQUEADA_POR_COTA,
+            TaskState.FALHA_REQUER_CORRECAO,
+        }
+        runs: list[dict[str, str]] = []
+        for state_file in self.state_dir.glob("*.json"):
+            state = self.load_run(state_file.stem)
+            if state.state not in dashboard_states or not state.history:
+                continue
+            runs.append(
+                {
+                    "run_id": state.run_id,
+                    "task_id": state.task_id,
+                    "state": state.state.value,
+                    "updated_at": state.history[-1].timestamp.isoformat(),
+                }
+            )
+        runs.sort(key=lambda run: run["updated_at"], reverse=True)
+        return runs[:limit]
+
     def transition(
         self,
         run_id: str,

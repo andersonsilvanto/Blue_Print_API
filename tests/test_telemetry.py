@@ -6,7 +6,7 @@ import pytest
 
 from app.telemetry import TelemetryStore, TelemetryStoreError
 from app.telemetry import store as telemetry_store_module
-from app.telemetry.store import purge_expired_telemetry
+from app.telemetry.store import TelemetryResult, purge_expired_telemetry
 
 
 def test_telemetry_rejects_database_outside_allowed_root(tmp_path: Path) -> None:
@@ -84,3 +84,42 @@ def test_purge_expired_telemetry_preserves_recent_records(
             "SELECT COUNT(*) FROM telemetry_events"
         ).fetchone()[0]
         assert count == 1
+
+
+def test_dashboard_history_returns_only_recent_sanitized_metadata(
+    tmp_path: Path,
+) -> None:
+    store = TelemetryStore(
+        tmp_path / "telemetry.sqlite3",
+        allowed_root=tmp_path,
+    )
+    event_ids: list[int] = []
+    for index in range(22):
+        event_ids.append(
+            store.start_event(
+                provider="ollama",
+                model=f"model-{index}",
+                alias="local",
+                data_class="private",
+            )
+        )
+    for event_id in event_ids:
+        store.finish_event(
+            event_id,
+            TelemetryResult(latency_ms=1, status="success", attempts=1),
+        )
+
+    events = store.list_recent_events()
+
+    assert len(events) == 20
+    assert events[0].model == "model-21"
+    assert events[-1].model == "model-2"
+    assert set(events[0].model_dump()) == {
+        "timestamp",
+        "provider",
+        "model",
+        "alias",
+        "data_class",
+        "latency_ms",
+        "status",
+    }

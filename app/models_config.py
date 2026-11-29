@@ -43,6 +43,10 @@ class ProviderConfig(BaseModel):
     provider: str
     model: str
     base_url: str
+    api_key_env: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z][A-Z0-9_]{0,127}$",
+    )
     tier: Tier
     data_classes: list[DataClass] = Field(default_factory=list)
     enabled: bool = False
@@ -58,6 +62,12 @@ class ModelsConfig(BaseModel):
 
     aliases: dict[str, AliasConfig] = Field(default_factory=dict)
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
+
+
+def provider_credentials_available(provider: ProviderConfig) -> bool:
+    if provider.api_key_env is None:
+        return True
+    return bool(os.getenv(provider.api_key_env, "").strip())
 
 
 def load_models_config(path: Path = MODELS_CONFIG_PATH) -> ModelsConfig:

@@ -8,6 +8,7 @@
 - **FASE 3 — BLOCO 1 concluído**: contratos do pipeline, máquina de estados persistente e Gate 1 implementados e validados.
 - **FASE 3 — BLOCO 2 concluído**: Gate 2 em escopo estrito, diffs dry-run e endpoint `/pipeline/run` implementados e validados.
 - **FASE 4 — BLOCOS 1 e 2 implementados**: Gate 3 com análise estática segura e sandbox Docker opcional; Gate 4 com documentação verificável em dry-run e aprovação humana protegida.
+- **FASE 5 — BLOCO 1 implementado**: pool configurável cloud/local, dashboard de telemetria e GUI web local com chat, pipeline, aprovação e monitoramento.
 - Streaming SSE e tool calling compatíveis com o formato OpenAI/Cline; o reteste real anterior respondeu `200 OK`.
 - O Bloco 8 remove registros expirados no startup, com retenção padrão de 30 dias e falha de limpeza sem derrubar a API.
 - Telemetria operacional em SQLite registra apenas metadados; prompts e respostas não são persistidos.
@@ -21,7 +22,8 @@
 - `GET /v1/models` lista os aliases declarados em `config/models.yaml`.
 - `POST /v1/chat/completions` suporta resposta síncrona e streaming SSE via LiteLLM.
 - `X-Data-Class` ausente/inválido é tratado como `private`; private só aceita provider `ollama` com URL HTTP(S) loopback válida.
-- `rapido` e `raciocinio` não têm candidato elegível e retornam 503 sem downgrade.
+- `rapido` e `raciocinio` revezam provedores cloud configurados quando as chaves existem; sem candidato elegível, retornam erro sem downgrade. Dados privados usam somente o alias `local` e provedores Ollama de loopback.
+- O alias `local` contém `llama3.1:8b` e `qwen2.5-coder:7b`, ambos habilitados; cloud sem chave configurada é ignorado antes da chamada.
 - Modelo desconhecido retorna 404 OpenAI-compatible com `model_not_found`.
 - `stream=true` encaminha a chamada LiteLLM e retorna chunks SSE `chat.completion.chunk`, preservando tool calls e usage; `stream_options.include_usage` é encaminhado e o fluxo termina com `data: [DONE]`.
 - Erros do provedor durante o streaming são sanitizados em evento SSE e seguidos por `[DONE]`.
@@ -74,7 +76,7 @@
 - Arquivos do resultado devem estar em `TaskSpec.allowed_files`. O roteamento preserva o tier mínimo mais estrito entre alias e tarefa e as classes permitidas; `private` continua exclusivo de Ollama loopback.
 - `app/gateway.py` fornece a mesma preparação e invocação resiliente a `POST /v1/chat/completions` e ao Gate 1, reutilizando filtros de classe/tier, cooldown, cotas e retentativas.
 - Validação: `.venv\Scripts\python.exe -m pytest -q` — 68 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado.
-- Configuração pendente para execução real: o alias `raciocinio` não possui candidatos atualmente em `config/models.yaml`. O Gate 1 falha fechado até haver um provedor aprovado e elegível; nenhum tier foi reduzido nem provedor habilitado automaticamente.
+- Nota histórica da Fase 3: à época, `raciocinio` não tinha candidato configurado. O pool foi preenchido no Bloco 1 da Fase 5; a execução continua falhando fechada se não houver chave cloud configurada ou candidato elegível.
 
 ## FASE 3 — BLOCO 2
 
@@ -84,7 +86,7 @@
 - Ação `create` exige que o alvo não exista; `modify` exige arquivo existente. O Gate 2 usa `difflib.unified_diff`, registra o SHA-256 do diff como evidência, não grava arquivos, não executa código ou testes e deixa a execução em `AGUARDANDO_APROVACAO_HUMANA` para revisão.
 - `POST /pipeline/run` exige o Bearer Token global do gateway e retorna `run_id`, estado, `ProjectSpec`, diffs e diagnósticos seguros. O histórico JSON registra apenas transições, códigos de evidência e metadados; prompts e conteúdo de código não são persistidos.
 - Validação: `.venv\Scripts\python.exe -m pytest -q` — 74 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado.
-- Configuração pendente: os aliases padrão `raciocinio` e `rapido` não têm candidatos elegíveis em `config/models.yaml`. O endpoint falha fechado até provedores aprovados serem configurados; não há downgrade automático.
+- Nota histórica da Fase 3: à época, os aliases `raciocinio` e `rapido` estavam sem candidatos. O pool foi preenchido na Fase 5; tier mínimo e classe de dados continuam sendo respeitados sem downgrade automático.
 
 ## FASE 4 — BLOCO 1
 
@@ -104,9 +106,28 @@
 - Identidade do reviewer e notas são hasheadas antes da persistência; conteúdo da proposta, prompts e código bruto não são gravados no histórico.
 - Validação final: 91 testes passaram; `ruff check .` e `pip check` passaram; `git diff --check` e validação JSON do estado passaram.
 
+## FASE 5 — BLOCO 1
+
+- `config/models.yaml` define `raciocinio` (T1), `rapido` (T2) e `local` (T3). Gemini, Groq, Cerebras e OpenRouter usam `api_key_env`; se a variável estiver vazia, o candidato é ignorado. Ollama está habilitado para `llama3.1:8b` e `qwen2.5-coder:7b`.
+- Cloud está configurado apenas para `public`; Ollama aceita `public`, `internal` e `private`. A configuração não promete gratuidade, disponibilidade ou limites de terceiros; verifique os termos atuais dos provedores.
+- `GET /api/dashboard/status` exige Bearer Token e retorna saúde/cotas, os últimos 20 registros concluídos de telemetria sem prompts/respostas e resumos de runs pendentes ou concluídos. `/health/providers` não inclui URL nem credenciais.
+- `GET /ui` e `/` são públicos apenas para carregar a interface autocontida; todas as chamadas de API da UI incluem o Bearer guardado em `sessionStorage`.
+- Chat mostra o provedor/modelo efetivos via headers. A aba Pipeline apresenta diffs, QA, propostas Gate 4 e decisão humana; a aba Monitor atualiza provedores, cotas, cooldown e histórico periodicamente.
+- Validação: 96 testes passaram; `ruff check .` e `pip check` passaram; `/ui` retornou HTTP 200 e foi testada no navegador; JSON/YAML válidos e `git diff --check` sem erros.
+
+## FASE 5 — BLOCO 2
+
+- `app/cli.py` fornece `providers`, `chat`, `pipeline` e `approve`, além de prompt interativo. Usa `httpx`, lê a chave do ambiente ou `.env` sem exibi-la, envia Bearer nas chamadas protegidas e identifica provedor/modelo efetivos nas respostas de chat.
+- O pipeline do CLI mostra os Gates 1–4, diffs revisáveis, QA e propostas Gate 4. A aprovação pode ser interativa ou explícita; o CLI não materializa alterações nem executa código gerado.
+- `scripts/iniciar_orquestradora.bat` delega ao PowerShell. O script prepara `.env`, substitui a chave placeholder com aleatoriedade criptográfica, inicia Uvicorn local somente se não houver listener na porta, aguarda health autenticado e abre a GUI; a chave é impressa apenas no console conforme solicitado.
+- O PDF v3.2 está em `docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf`; `docs/INDEX.md` identifica-o como oficial vigente. PDFs em `docs/` são permitidos pelo `.gitignore`; a cópia v3.1 duplicada em `docs/` foi preservada.
+- README atualizado com instruções para navegador/GUI, CLI e launcher fora do VS Code.
+- Validação final da Fase 5: 103 testes passaram; `ruff check .` e `pip check` passaram; parser PowerShell, `python -m app.cli --help`, JSON/YAML e `git diff --check` passaram.
+- Launcher real não foi executado e nenhum provedor cloud foi chamado. CLI foi testado com transporte HTTP mockado.
+
 ## Próximo passo e pendências
 
-- Definir a próxima fase do roadmap aprovado.
+- Revisar o staging e criar o commit solicitado para toda a Fase 5. Não executar `git push` sem confirmação explícita.
 - O purge é executado no startup; não existe limpeza recorrente enquanto o processo está ativo nem rotação/compactação física do arquivo SQLite.
 - O Bloco 9 foi testado com LiteLLM mockado; o reteste real do Cline de 2026-11-28 está registrado acima.
 - Campos adicionais ainda não aprovados (`top_p`, `n`, `stop`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`, `seed`) continuam rejeitados até decisão explícita.

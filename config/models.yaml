@@ -1,17 +1,76 @@
 aliases:
-  rapido:
-    min_tier: T2
-    candidates: []
   raciocinio:
     min_tier: T1
-    candidates: []
+    candidates:
+      - gemini_flash
+      - cerebras_llama
+      - groq_llama
+      - openrouter_llama
+  rapido:
+    min_tier: T2
+    candidates:
+      - groq_llama
+      - cerebras_llama
+      - gemini_flash
+      - openrouter_llama
   local:
     min_tier: T3
     candidates:
-      - ollama_local
+      - ollama_llama
+      - ollama_qwen_coder
 
 providers:
-  ollama_local:
+  gemini_flash:
+    provider: gemini
+    model: gemini-2.5-flash
+    base_url: https://generativelanguage.googleapis.com/v1beta
+    api_key_env: GEMINI_API_KEY
+    tier: T1
+    data_classes:
+      - public
+    enabled: true
+    privacy_policy_approved: false
+  groq_llama:
+    provider: groq
+    model: llama-3.3-70b-versatile
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    tier: T1
+    data_classes:
+      - public
+    enabled: true
+    privacy_policy_approved: false
+  cerebras_llama:
+    provider: cerebras
+    model: llama-3.3-70b
+    base_url: https://api.cerebras.ai/v1
+    api_key_env: CEREBRAS_API_KEY
+    tier: T1
+    data_classes:
+      - public
+    enabled: true
+    privacy_policy_approved: false
+  openrouter_llama:
+    provider: openrouter
+    model: "meta-llama/llama-3.3-70b-instruct:free"
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    tier: T1
+    data_classes:
+      - public
+    enabled: true
+    privacy_policy_approved: false
+  ollama_qwen_coder:
+    provider: ollama
+    model: qwen2.5-coder:7b
+    base_url: http://127.0.0.1:11434
+    tier: T3
+    data_classes:
+      - public
+      - internal
+      - private
+    enabled: true
+  ollama_llama:
     provider: ollama
     model: llama3.1:8b
     base_url: http://127.0.0.1:11434
