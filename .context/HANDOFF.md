@@ -7,6 +7,7 @@
 - **FASE2-BLOCO2 concluído**: cotas por janela, limites de tokens e avaliador padronizado implementados e validados.
 - **FASE 3 — BLOCO 1 concluído**: contratos do pipeline, máquina de estados persistente e Gate 1 implementados e validados.
 - **FASE 3 — BLOCO 2 concluído**: Gate 2 em escopo estrito, diffs dry-run e endpoint `/pipeline/run` implementados e validados.
+- **FASE 4 — BLOCOS 1 e 2 implementados**: Gate 3 com análise estática segura e sandbox Docker opcional; Gate 4 com documentação verificável em dry-run e aprovação humana protegida.
 - Streaming SSE e tool calling compatíveis com o formato OpenAI/Cline; o reteste real anterior respondeu `200 OK`.
 - O Bloco 8 remove registros expirados no startup, com retenção padrão de 30 dias e falha de limpeza sem derrubar a API.
 - Telemetria operacional em SQLite registra apenas metadados; prompts e respostas não são persistidos.
@@ -85,9 +86,27 @@
 - Validação: `.venv\Scripts\python.exe -m pytest -q` — 74 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado.
 - Configuração pendente: os aliases padrão `raciocinio` e `rapido` não têm candidatos elegíveis em `config/models.yaml`. O endpoint falha fechado até provedores aprovados serem configurados; não há downgrade automático.
 
+## FASE 4 — BLOCO 1
+
+- `SandboxConfig`, `CheckFinding` e `QAReport` são contratos Pydantic tipados; o endpoint aceita `sandbox_config` e devolve `qa_report`.
+- `static_only` é o padrão. O Gate 3 valida Python com `ast.parse`, detecta `eval`, `exec`, `shell=True` e padrões de credenciais, e executa Ruff em arquivos temporários. Não importa nem executa código proposto no host e não inclui segredos no relatório.
+- `docker_isolated` só executa quando explicitamente configurado. O sandbox usa staging temporário contendo apenas propostas, `--network none`, filesystem root read-only, tmpfs restrito, usuário `65534:65534`, remoção de capabilities, `no-new-privileges`, limites de CPU/memória/processos e timeout. Não monta `.env`, home ou socket Docker; Docker/daemon indisponível não provoca fallback no host.
+- O runner executa pytest se disponível na imagem; sem pytest, usa `unittest` e falha caso não encontre testes executáveis. A imagem padrão `python:3.12-slim` não inclui pytest; use imagem pré-configurada para testes no formato pytest.
+- A Supervisora executa Gate 3 após Gate 2. Falha QA vai para `FALHA_REQUER_CORRECAO` ou `REPROVADA` ao esgotar tentativas; sucesso aguarda revisão humana. O estado persistido contém somente hash do relatório e evidências seguras, nunca o código proposto.
+- Validação: `.venv\Scripts\python.exe -m pytest -q` — 85 passaram; `.venv\Scripts\python.exe -m ruff check .` — aprovado; `.venv\Scripts\python.exe -m pip check` — nenhum requisito quebrado. Testes Docker usaram subprocess mockado; a disponibilidade real do daemon não foi verificada.
+- A pasta `docs/` contém o PDF consolidado indicado pela ADR-001, mas não contém um “Apêndice Técnico v3.1” nem sua seção 9. A implementação seguiu as restrições de isolamento explícitas do pedido e as decisões locais disponíveis; confirmar essa fonte normativa antes de uso produtivo do modo Docker.
+
+## FASE 4 — BLOCO 2
+
+- Gate 4a/4b valida que o QA passou, ancora cada proposta em fontes verificáveis da execução e retorna diffs para documentação técnica e final sem gravar arquivos.
+- A resposta de `POST /pipeline/run` inclui `qa_report`, propostas de documentação e `documentation_status: pending_human_approval`. O estado persistido guarda apenas hashes e evidências sanitizadas.
+- `POST /pipeline/runs/{run_id}/approve` exige Bearer Token e aceita decisões somente quando a última transição indica revisão humana do Gate 4; aprova/reprova formalmente e rejeita estado incorreto ou repetição com HTTP 409.
+- Identidade do reviewer e notas são hasheadas antes da persistência; conteúdo da proposta, prompts e código bruto não são gravados no histórico.
+- Validação final: 91 testes passaram; `ruff check .` e `pip check` passaram; `git diff --check` e validação JSON do estado passaram.
+
 ## Próximo passo e pendências
 
-- Implementar FASE 3 — BLOCO 3 (Gate 3 — QA e segurança), com execução em isolamento real e relatórios verificáveis.
+- Definir a próxima fase do roadmap aprovado.
 - O purge é executado no startup; não existe limpeza recorrente enquanto o processo está ativo nem rotação/compactação física do arquivo SQLite.
 - O Bloco 9 foi testado com LiteLLM mockado; o reteste real do Cline de 2026-11-28 está registrado acima.
 - Campos adicionais ainda não aprovados (`top_p`, `n`, `stop`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`, `seed`) continuam rejeitados até decisão explícita.

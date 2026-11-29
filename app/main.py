@@ -30,8 +30,18 @@ from app.models_config import (
     get_telemetry_retention_days,
     load_models_config,
 )
-from app.pipeline.contracts import PipelineRunRequest, PipelineRunResponse
-from app.pipeline.supervisor import PipelineSupervisor
+from app.pipeline.contracts import (
+    ApprovalDecision,
+    PipelineApprovalResponse,
+    PipelineRunRequest,
+    PipelineRunResponse,
+)
+from app.pipeline.supervisor import (
+    PipelineApprovalConflictError,
+    PipelineRunNotFoundError,
+    PipelineStateError,
+    PipelineSupervisor,
+)
 from app.quota import ProviderQuotaManager, QuotaExceededError
 from app.resilience import (
     NoAvailableProviderError,
@@ -360,8 +370,52 @@ def run_initial_pipeline(
         provider_quota_manager,
         gate1_alias=body.gate1_alias,
         gate2_alias=body.gate2_alias,
+        sandbox_config=body.sandbox_config,
         workspace_root=PROJECT_ROOT,
     )
+
+
+@app.post(
+    "/pipeline/runs/{run_id}/approve",
+    response_model=PipelineApprovalResponse,
+)
+def approve_pipeline_run(
+    run_id: str,
+    decision: ApprovalDecision,
+    supervisor: Annotated[
+        PipelineSupervisor,
+        Depends(get_pipeline_supervisor),
+    ],
+) -> PipelineApprovalResponse:
+    try:
+        return supervisor.record_approval(run_id, decision)
+    except PipelineApprovalConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=openai_error(
+                str(exc),
+                "invalid_request_error",
+                "approval_state_conflict",
+            ),
+        ) from exc
+    except PipelineRunNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=openai_error(
+                "The pipeline run does not exist.",
+                "invalid_request_error",
+                "pipeline_run_not_found",
+            ),
+        ) from exc
+    except PipelineStateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=openai_error(
+                "The pipeline state could not be updated.",
+                "service_unavailable",
+                "pipeline_state_unavailable",
+            ),
+        ) from exc
 
 
 def _usage_token_counts(usage: object) -> dict[str, int]:

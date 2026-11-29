@@ -43,3 +43,22 @@
 - Adicionado `POST /pipeline/run`, protegido pelo Bearer Token do gateway, e documentado o contrato e as regras de dry-run no README.
 - Validação final: 74 testes passaram; `ruff check .` passou; `pip check` sem dependências quebradas.
 - Próximo passo: FASE 3 — BLOCO 3 (Gate 3 — QA e segurança), com execução em isolamento e evidências verificáveis.
+
+## FASE 4 — BLOCO 1
+
+- Adicionados `SandboxConfig`, `CheckFinding` e `QAReport` com coleções independentes via `Field(default_factory=...)`; `PipelineRunRequest` aceita configuração do sandbox e a resposta inclui o relatório de QA.
+- Implementado Gate 3 em `static_only` por padrão: valida sintaxe Python com `ast.parse`, detecta `eval`, `exec`, `shell=True` e padrões de credenciais sem incluir o conteúdo detectado nos achados; executa Ruff em arquivos temporários sem importar nem executar código proposto.
+- Implementado modo explícito `docker_isolated`: staging temporário apenas com arquivos propostos, sem montagem do projeto, `.env`, home ou socket Docker; rede desabilitada, raiz somente leitura, tmpfs restrito, usuário não privilegiado, limites de CPU/memória/processos e timeout. Falta do Docker/daemon e configuração insegura falham fechadas, sem execução no host.
+- O pipeline agora executa Gate 3 depois de Gate 2. Falhas de QA levam a `FALHA_REQUER_CORRECAO` ou `REPROVADA` quando as tentativas se esgotam; sucesso aguarda aprovação humana. O `RunState` registra somente hash do relatório e evidências sanitizadas, nunca código proposto.
+- README atualizado com os modos de execução, limites e comportamento de falha fechada.
+- Validação final: 85 testes passaram; `ruff check .` passou; `pip check` sem dependências quebradas. A disponibilidade real do daemon Docker não foi testada; comando e falhas foram cobertos com mocks.
+- Limitação documental: a cópia disponível do PDF consolidado não contém um “Apêndice Técnico v3.1”, em particular a seção 9. A implementação seguiu as restrições de sandbox especificadas no pedido e as decisões locais disponíveis.
+
+## FASE 4 — BLOCO 2
+
+- Implementados `DocumentationProposal` e `ApprovalDecision`; a resposta de `POST /pipeline/run` agora inclui relatório QA, propostas `technical_4a`/`final_4b`, diffs e status de aprovação.
+- Gate 4 bloqueia antes de gerar documentação quando `QAReport.passed` é falso. As fontes são verificadas contra os contratos Gate 1, Gate 2, Gate 3 e caminhos de alteração permitidos.
+- As propostas técnicas e finais são dry-run: retornam diff revisável, não gravam documentos e não armazenam conteúdo bruto no estado persistido. O estado guarda hashes da proposta e evidências sanitizadas.
+- Adicionado `POST /pipeline/runs/{run_id}/approve`, protegido por Bearer Token, com transições formais para `APROVADA`/`REPROVADA`. Apenas execuções aguardando revisão do Gate 4 aceitam decisão; estado incorreto ou decisão duplicada retorna HTTP 409. Reviewer e notas não são persistidos em texto claro.
+- `README.md` atualizado com o fluxo Gate 1 → Gate 2 → Gate 3 → Gate 4 e o endpoint de aprovação.
+- Validação final: 91 testes passaram; `ruff check .` passou; `pip check` sem dependências quebradas; `git diff --check` e validação JSON do estado passaram.

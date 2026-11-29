@@ -188,12 +188,15 @@ Todas as rotas protegidas exigem o cabeçalho de autorização HTTP Bearer:
 - **Rota**: `POST /v1/chat/completions` (conforme especificação LiteLLM/OpenAI integrada em `app/main.py`)
 - **Descrição**: Encaminha requisições síncronas ou em streaming SSE conforme alias, classe de dados e tier. Preserva `tools`, `tool_choice` e `tool_calls`; a API encaminha as ferramentas ao modelo, mas não as executa.
 
-### 4. Pipeline inicial (Gates 1 e 2)
+### 4. Pipeline inicial (Gates 1, 2, 3, 4a e 4b)
 - **Rota**: `POST /pipeline/run`
 - **Autenticação**: Bearer Token do gateway.
 - **Entrada**: objeto `task_spec` com objetivo, critérios de aceite, `allowed_files`, `data_class` e `min_tier`. Os aliases opcionais `gate1_alias` e `gate2_alias` usam `raciocinio` e `rapido` por padrão.
-- **Saída**: `run_id`, estado da execução, `ProjectSpec` validada e diffs unificados para revisão. Propostas fora de `allowed_files` ou com path traversal são rejeitadas.
-- **Dry-run**: o Gate 2 nunca sobrescreve nem cria arquivos. O histórico registra o SHA-256 dos diffs como evidência, sem persistir o código proposto. O estado final aguarda revisão humana; o código e os testes propostos não são executados automaticamente.
+- **Saída**: `run_id`, estado da execução, `ProjectSpec` validada, diffs unificados, `qa_report`, propostas de documentação `technical_4a`/`final_4b` e status de aprovação. Propostas de código fora de `allowed_files` ou com path traversal são rejeitadas.
+- **Dry-run**: o Gate 2 nunca sobrescreve nem cria arquivos. O histórico registra o SHA-256 dos diffs como evidência, sem persistir o código proposto. Após os gates aprovados, o estado aguarda revisão humana; código proposto nunca é executado automaticamente no host.
+- **Gate 3**: por padrão, `sandbox_config.mode` é `static_only`; valida sintaxe Python com `ast.parse`, verifica padrões de risco e executa Ruff em arquivos temporários, sem importar nem executar o código proposto. O estado só aguarda revisão humana quando os gates passam; falhas de QA interrompem o pipeline.
+- **Sandbox opcional**: solicite `sandbox_config.mode: "docker_isolated"` para executar testes propostos em contêiner sem rede, somente leitura, usuário não privilegiado e limites de recursos. O runner usa pytest quando disponível na imagem; caso contrário, usa `unittest` e falha se não encontrar testes executáveis. Para testes pytest, configure uma imagem que já inclua pytest. Apenas os arquivos propostos são montados em um workspace temporário; `.env`, diretório pessoal e socket Docker não são montados. Se Docker/daemon estiver indisponível, a execução falha fechada e não é executada no host.
+- **Gate 4a/4b**: após QA aprovado, são geradas propostas técnicas/finais com fontes verificadas em `TaskSpec`, `ProjectSpec`, `CodeProposal`, caminhos permitidos e `QAReport`. `documentation_diffs` são revisáveis, não gravados no disco; a execução termina com `documentation_status: "pending_human_approval"`. O estado persistido guarda apenas hashes e evidências sanitizadas.
 - **Privacidade**: o roteamento reutiliza as políticas do Gateway; dados `private` só podem usar Ollama local em loopback. Configure provedores elegíveis para os aliases e tiers requeridos antes de executar o pipeline; a configuração inicial pode falhar fechado quando não há candidatos aprovados.
 
 Exemplo de requisição:
@@ -207,9 +210,19 @@ Exemplo de requisição:
     "acceptance_criteria": ["The focused test passes"],
     "data_class": "internal",
     "min_tier": "T2"
+  },
+  "sandbox_config": {
+    "mode": "static_only"
   }
 }
 ```
+
+### 5. Aprovação humana do pipeline
+- **Rota**: `POST /pipeline/runs/{run_id}/approve`
+- **Autenticação**: Bearer Token do gateway.
+- **Entrada**: `{"approved": true, "reviewer": "Anderson Silvanto", "notes": "Revisado"}`.
+- **Saída**: estado `APROVADA` ou `REPROVADA` e status de documentação correspondente. A decisão só pode ser aplicada uma vez e somente após a proposta Gate 4; outros estados retornam HTTP 409.
+- **Auditoria**: reviewer, notas e decisão são representados no histórico por hashes; seus valores brutos não são persistidos.
 
 ---
 

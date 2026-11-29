@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models_config import DataClass, Tier
 
@@ -129,12 +129,71 @@ class CodeProposal(BaseModel):
         return self
 
 
+class SandboxConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["static_only", "docker_isolated"] = "static_only"
+    network_disabled: bool = True
+    timeout_seconds: int = Field(default=30, gt=0, le=300)
+    memory_limit: str = "256m"
+    cpu_limit: str = "0.5"
+    image: str = "python:3.12-slim"
+
+
+class CheckFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str = Field(min_length=1)
+    file_path: str
+    severity: Literal["info", "warning", "error"]
+    message: str = Field(min_length=1)
+    line: int | None = Field(default=None, gt=0)
+
+
+class QAReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    passed: bool
+    execution_mode: str
+    checks_executed: list[str] = Field(default_factory=list)
+    findings: list[CheckFinding] = Field(default_factory=list)
+    summary: str
+
+
+class DocumentationProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    doc_type: Literal["technical_4a", "final_4b"]
+    target_file: str = Field(min_length=1)
+    content_markdown: str = Field(min_length=1)
+    evidence_sources: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    requires_human_approval: bool = True
+
+
+class ApprovalDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    approved: bool
+    reviewer: str = Field(min_length=1, max_length=128)
+    notes: str = ""
+
+    @field_validator("reviewer")
+    @classmethod
+    def normalize_reviewer(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Reviewer must not be empty.")
+        return normalized
+
+
 class PipelineRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_spec: TaskSpec
     gate1_alias: str = Field(default="raciocinio", min_length=1)
     gate2_alias: str = Field(default="rapido", min_length=1)
+    sandbox_config: SandboxConfig = Field(default_factory=SandboxConfig)
 
 
 class PipelineRunResponse(BaseModel):
@@ -145,3 +204,22 @@ class PipelineRunResponse(BaseModel):
     project_spec: ProjectSpec | None = None
     diffs: list[str] = Field(default_factory=list)
     diagnostics: list[str] = Field(default_factory=list)
+    qa_report: QAReport | None = None
+    documentation_proposals: list[DocumentationProposal] = Field(
+        default_factory=list
+    )
+    documentation_diffs: list[str] = Field(default_factory=list)
+    documentation_status: Literal[
+        "not_started",
+        "pending_human_approval",
+        "approved",
+        "rejected",
+    ] = "not_started"
+
+
+class PipelineApprovalResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    state: TaskState
+    documentation_status: Literal["approved", "rejected"]

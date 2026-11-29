@@ -3,7 +3,7 @@ import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path
 from typing import Any
 
 import litellm
@@ -19,6 +19,11 @@ from app.pipeline.contracts import (
     RunState,
     TaskSpec,
     TaskState,
+)
+from app.pipeline.paths import (
+    ProposalPathError,
+    normalize_allowed_files,
+    normalize_workspace_path,
 )
 from app.pipeline.supervisor import PipelineStateError, PipelineSupervisor
 from app.quota import ProviderQuotaManager, QuotaExceededError
@@ -37,12 +42,6 @@ _SYSTEM_PROMPT = (
     "proposal only and will not be written to disk."
 )
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-
-class ProposalPathError(ValueError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
 
 
 class ProposalValidationError(ValueError):
@@ -71,6 +70,7 @@ def execute_gate2(
     alias: str = "rapido",
     workspace_root: Path | None = None,
     completion_adapter: Callable[..., Any] | None = None,
+    await_human_review: bool = True,
 ) -> Gate2Result:
     adapter = (
         litellm.completion
@@ -108,7 +108,7 @@ def execute_gate2(
         evidence=["gate1_project_spec_validated"],
     )
     try:
-        allowed_files = _normalize_allowed_files(task.allowed_files, root)
+        allowed_files = normalize_allowed_files(task.allowed_files, root)
     except ProposalPathError as exc:
         run_state = _transition_failure(
             supervisor,
@@ -319,57 +319,18 @@ def execute_gate2(
                 f"unified_diff_sha256:{_diff_sha256(diffs)}",
             ],
         )
-        run_state = supervisor.transition(
-            run_id,
-            TaskState.AGUARDANDO_APROVACAO_HUMANA,
-            agent="supervisora",
-            model=model,
-            reason="dry_run_requires_human_review",
-            evidence=["no_files_written", "reviewable_diff_available"],
-        )
+        if await_human_review:
+            run_state = supervisor.transition(
+                run_id,
+                TaskState.AGUARDANDO_APROVACAO_HUMANA,
+                agent="supervisora",
+                model=model,
+                reason="dry_run_requires_human_review",
+                evidence=["no_files_written", "reviewable_diff_available"],
+            )
         return Gate2Result(proposal, tuple(diffs), run_state, tuple(diagnostics))
 
     raise RuntimeError("Gate 2 ended without a terminal result.")
-
-
-def _normalize_allowed_files(
-    allowed_paths: list[str],
-    workspace_root: Path,
-) -> set[str]:
-    normalized: set[str] = set()
-    for path in allowed_paths:
-        relative, _ = _normalize_workspace_path(path, workspace_root)
-        normalized.add(relative.casefold())
-    return normalized
-
-
-def _normalize_workspace_path(path: str, workspace_root: Path) -> tuple[str, Path]:
-    if not path or path != path.strip() or "\x00" in path:
-        raise ProposalPathError("invalid_proposal_path")
-    posix_path = PurePosixPath(path.replace("\\", "/"))
-    windows_path = PureWindowsPath(path)
-    if ".." in posix_path.parts or ".." in windows_path.parts:
-        raise ProposalPathError("path_traversal_rejected")
-    if windows_path.drive and not windows_path.is_absolute():
-        raise ProposalPathError("invalid_proposal_path")
-
-    root = workspace_root.resolve()
-    is_absolute = posix_path.is_absolute() or windows_path.is_absolute()
-    try:
-        candidate = (
-            Path(path).resolve()
-            if is_absolute
-            else root.joinpath(*posix_path.parts).resolve()
-        )
-    except (OSError, RuntimeError) as exc:
-        raise ProposalPathError("invalid_proposal_path") from exc
-    try:
-        relative = candidate.relative_to(root)
-    except ValueError as exc:
-        raise ProposalPathError("path_outside_workspace") from exc
-    if not relative.parts:
-        raise ProposalPathError("invalid_proposal_path")
-    return relative.as_posix(), candidate
 
 
 def _validate_changes(
@@ -380,7 +341,7 @@ def _validate_changes(
     changes: list[tuple[FileChangeProposal, str, Path]] = []
     seen_paths: set[str] = set()
     for change in proposal.changes:
-        relative, target = _normalize_workspace_path(
+        relative, target = normalize_workspace_path(
             change.file_path,
             workspace_root,
         )

@@ -189,6 +189,14 @@ def test_pipeline_runs_both_gates_and_returns_diffs_without_writing_files(
 
     assert response.state is TaskState.AGUARDANDO_APROVACAO_HUMANA
     assert response.project_spec is not None
+    assert response.qa_report is not None
+    assert response.qa_report.passed is True
+    assert response.qa_report.execution_mode == "static_only"
+    assert response.documentation_status == "pending_human_approval"
+    assert [item.doc_type for item in response.documentation_proposals] == [
+        "technical_4a",
+        "final_4b",
+    ]
     assert len(response.diffs) == 2
     assert "--- a/src/current.py" in response.diffs[0]
     assert "+++ b/src/new.py" in response.diffs[1]
