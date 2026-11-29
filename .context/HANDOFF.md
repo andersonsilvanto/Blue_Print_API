@@ -134,7 +134,7 @@
 - Bloco 1: `POST /api/assistant/chat`, consulta de sessão e confirmação/rejeição de ações são protegidos pelo Bearer Token global. Nenhum prompt, resposta ou argumento de ferramenta é gravado na telemetria.
 - Para mensagens `private`, toda a sessão permanece local; sem Ollama elegível ou disponível, a chamada falha fechada sem fallback cloud. Dados `internal` também exigem alias/candidato elegível; não há downgrade de tier.
 - `create_pipeline_task` só inicia `run_initial_pipeline` após confirmação; o Pipeline mantém seus gates e aprovações existentes.
-- Validação do Bloco 1 concluída: 112 testes passaram, Ruff e `pip check` aprovados. Criar o commit solicitado antes do próximo bloco; não executar `git push` sem confirmação explícita.
+- Validação do Bloco 1 concluída: 112 testes passaram, Ruff e `pip check` aprovados. Commit local `8a6c12a` criado; não executar `git push` sem confirmação explícita.
 - O purge é executado no startup; não existe limpeza recorrente enquanto o processo está ativo nem rotação/compactação física do arquivo SQLite.
 - O Bloco 9 foi testado com LiteLLM mockado; o reteste real do Cline de 2026-11-28 está registrado acima.
 - Campos adicionais ainda não aprovados (`top_p`, `n`, `stop`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`, `seed`) continuam rejeitados até decisão explícita.

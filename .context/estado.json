@@ -1,14 +1,14 @@
 {
   "fase": "Fase 6",
   "bloco_atual": "FASE6-BLOCO1",
-  "status": "fase6_bloco1_concluido_commit_pendente",
+  "status": "fase6_bloco1_concluido_commit_local_pendente_push",
   "progresso_percentual": 100,
   "unidade_progresso": "bloco_atual",
-  "proximo_passo": "Validar a Fase 6 Bloco 1, criar o commit solicitado e nao fazer push sem confirmacao; depois iniciar o Bloco 2 (Voz e HUD)",
+  "proximo_passo": "Iniciar Fase 6 Bloco 2 (Voz e HUD); nao fazer push sem confirmacao",
   "raiz_oficial": "E:\\blueprint\\Blue_Print_API",
   "python": "3.15.2",
   "venv": ".venv",
-  "commit": null,
+  "commit": "8a6c12a",
   "criterios": [
     "SQLite grava timestamp, provider, model, alias, data_class, tipo de tarefa, latencia, status, tentativas e codigo de erro",
     "Contagens de tokens sao registradas apenas quando fornecidas pelo provedor",
