@@ -18,6 +18,24 @@ aliases:
     candidates:
       - ollama_llama
       - ollama_qwen_coder
+  assistente:
+    min_tier: T3
+    candidates:
+      - ollama_llama
+      - ollama_qwen_coder
+      - gemini_flash
+      - groq_llama
+      - cerebras_llama
+      - openrouter_llama
+  jarvis:
+    min_tier: T3
+    candidates:
+      - ollama_llama
+      - ollama_qwen_coder
+      - gemini_flash
+      - groq_llama
+      - cerebras_llama
+      - openrouter_llama
 
 providers:
   gemini_flash:

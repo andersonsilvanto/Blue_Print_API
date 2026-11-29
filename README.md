@@ -24,6 +24,11 @@ Blue_Print_API/
 ├── app/
 │   ├── __init__.py          # Pacote principal da aplicação
 │   ├── main.py              # Ponto de entrada FastAPI, endpoints de Chat e Health
+│   ├── assistant/
+│   │   ├── contracts.py     # Contratos Pydantic para sessão, fatos e ações
+│   │   ├── memory.py        # Memória de sessão SQLite e fatos aprovados
+│   │   ├── service.py       # Persona, roteamento seguro e confirmação de ações
+│   │   └── tools.py         # Catálogo de ferramentas de leitura e ações pendentes
 │   ├── gateway.py           # Seleção comum de provedores, cotas e invocação resiliente
 │   ├── models_config.py     # Esquemas Pydantic para validação de modelos e configuração
 │   ├── routing.py           # Lógica de resolução de aliases e seleção de provedores
@@ -126,6 +131,8 @@ Blue_Print_API/
    CEREBRAS_API_KEY=
    OPENROUTER_API_KEY=
    TELEMETRY_RETENTION_DAYS=30
+   ASSISTANT_MEMORY_WINDOW_MESSAGES=12
+   ASSISTANT_MEMORY_RETENTION_DAYS=30
    PROVIDER_MAX_ATTEMPTS=3
    PROVIDER_FAILURE_THRESHOLD=3
    PROVIDER_COOLDOWN_SECONDS=30
@@ -135,8 +142,10 @@ Blue_Print_API/
    A telemetria é removida automaticamente na inicialização quando ultrapassa o prazo configurado (30 dias por padrão).
    As chamadas ao provedor tentam no máximo três vezes, respeitam `Retry-After` para HTTP 429 e aplicam backoff exponencial com jitter para falhas transitórias. Provedores com falhas consecutivas entram em cooldown temporário; esses limites podem ser ajustados pelas variáveis acima. As chaves cloud são opcionais: se vazias ou ausentes, o Gateway ignora o candidato sem revelar a variável nem tentar chamá-lo. Ollama local não exige chave.
 
+   O assistente mantém as últimas 12 mensagens por sessão em `data/assistant_memory.sqlite3`, com retenção configurável de 30 dias. Fatos de longo prazo só são gravados após aprovação explícita e ficam em `.context/memory/facts.json`, diretório ignorado pelo Git. Classes de dados `private` e sessões que já contiveram dados privados usam somente o alias local e falham fechadas se Ollama não estiver elegível. Ferramentas de leitura são executadas automaticamente; gravação de fatos e criação de tarefas do Pipeline geram ações pendentes que exigem confirmação.
+
 5. **Ajuste o arquivo de configuração de modelos (`config/models.yaml`)**:
-   A configuração padrão contém os aliases `raciocinio` (T1), `rapido` (T2) e `local` (T3), com candidatos Gemini, Groq, Cerebras, OpenRouter e dois modelos Ollama locais. O pool de nuvem só aceita `public`; os modelos Ollama aceitam `public`, `internal` e `private`. A chave associada por `api_key_env` precisa estar preenchida no ambiente para que o candidato cloud participe do roteamento. Disponibilidade, preços e limites gratuitos dependem do fornecedor e podem mudar; a configuração não certifica nem garante cotas gratuitas.
+   A configuração padrão contém os aliases `raciocinio` (T1), `rapido` (T2), `local` (T3), `assistente` e `jarvis`, com candidatos Gemini, Groq, Cerebras, OpenRouter e dois modelos Ollama locais. O pool de nuvem só aceita `public`; os modelos Ollama aceitam `public`, `internal` e `private`. Para conteúdo `internal` ou `private`, selecione um alias que admita Ollama (`local`, `assistente` ou `jarvis`); uma sessão que já conteve dados `private` permanece local mesmo que uma mensagem posterior venha marcada como `public`. O roteador falha fechadamente quando não há candidato que atenda classe de dados e tier. A chave associada por `api_key_env` precisa estar preenchida no ambiente para que o candidato cloud participe do roteamento. Disponibilidade, preços e limites gratuitos dependem do fornecedor e podem mudar; a configuração não certifica nem garante cotas gratuitas.
 
    Cada provedor aceita `rpm_limit`, `rpd_limit`, `max_tokens_per_request`, `last_validated` e `privacy_policy_approved`. Os limites omitidos usam tetos locais conservadores de 60 requisições/minuto, 1000/dia e 4096 tokens por requisição; eles não representam cotas verificadas do fornecedor. Registre a data e a aprovação de política somente após revisão humana.
 
@@ -270,6 +279,26 @@ Exemplo de requisição:
 - **Entrada**: `{"approved": true, "reviewer": "Anderson Silvanto", "notes": "Revisado"}`.
 - **Saída**: estado `APROVADA` ou `REPROVADA` e status de documentação correspondente. A decisão só pode ser aplicada uma vez e somente após a proposta Gate 4; outros estados retornam HTTP 409.
 - **Auditoria**: reviewer, notas e decisão são representados no histórico por hashes; seus valores brutos não são persistidos.
+
+### 7. Assistente conversacional e memória
+- `POST /api/assistant/chat` recebe `session_id`, `message`, `alias` e `data_class`; usa memória recente e fatos aprovados compatíveis com a classificação.
+- `GET /api/assistant/sessions/{session_id}` retorna a janela de mensagens sanitizadas da sessão.
+- `POST /api/assistant/actions/{action_id}/confirm` aceita `{"approved": true}` ou `{"approved": false}`. A confirmação aprovada salva o fato ou inicia a tarefa do Pipeline; a rejeição não executa a ação.
+- Ferramentas automáticas limitam-se a data/hora, estado sanitizado de provedores/cotas e leitura de `.context/activeContext.md`/fatos aprovados. Nenhuma ferramenta executa comandos ou modifica arquivos sem aprovação explícita.
+- A telemetria operacional não recebe prompts, respostas, conteúdo de ferramenta ou argumentos. Configure `ASSISTANT_MEMORY_WINDOW_MESSAGES` e `ASSISTANT_MEMORY_RETENTION_DAYS`; não versionar `.context/memory/`.
+
+Exemplo de conversa (sempre com Bearer Token):
+
+```json
+{
+  "session_id": "sessao-tecnica-01",
+  "message": "Verifique o estado dos provedores.",
+  "alias": "assistente",
+  "data_class": "internal"
+}
+```
+
+Uma chamada de escrita retorna `pending_actions`; para efetivá-la, envie `{"approved": true}` ao endpoint `/api/assistant/actions/{action_id}/confirm`. Para rejeitar, envie `{"approved": false}`. Aprovação e rejeição são de uso único.
 
 ---
 

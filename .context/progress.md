@@ -81,3 +81,14 @@
 - README documenta a GUI, o terminal, o launcher Windows e o documento vigente.
 - Validação final da Fase 5 (Blocos 1 e 2): `.venv\Scripts\python.exe -m pytest -q` — 103 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado; parser PowerShell, ajuda do CLI, JSON/YAML e `git diff --check` aprovados.
 - Sem chamada a provedor cloud, execução do launcher real ou `git push`. O launcher foi verificado por parser e testes estáticos; o fluxo HTTP do CLI foi testado com transporte mockado.
+
+## FASE 6 — BLOCO 1
+
+- Implementados contratos Pydantic para mensagens, fatos, ações pendentes, requests/responses do assistente, resultados de ferramentas e confirmação humana.
+- `AssistantMemoryStore` persiste sessões e ações pendentes em `data/assistant_memory.sqlite3`, com janela padrão de 12 mensagens, retenção padrão de 30 dias, purga na leitura/escrita e redaction de padrões comuns de credenciais. O arquivo SQLite é ignorado pelo Git.
+- `ApprovedFactsStore` mantém fatos aprovados em `.context/memory/facts.json`, remove padrões comuns de segredo/token e grava atomicamente; o diretório inteiro é ignorado pelo Git.
+- O roteamento reutiliza Gateway, tier, cotas, cooldown e classe de dados. Qualquer mensagem `private` mantém toda a sessão no alias local; falha/ausência do Ollama não degrada para cloud. Fatos privados são filtrados fora de contexto público.
+- Ferramentas de leitura são limitadas a data/hora local, status/cotas sanitizados e contexto allowlisted. Gravação de fatos e criação de tarefa geram ações pendentes; a confirmação Bearer-protegida é obrigatória e rejeições não têm efeitos.
+- Adicionados `POST /api/assistant/chat`, `GET /api/assistant/sessions/{session_id}` e `POST /api/assistant/actions/{action_id}/confirm`; criação de tarefa inicia Pipeline somente após aprovação explícita e preserva os gates existentes.
+- Configurados aliases `assistente` e `jarvis` (tier mínimo T3, candidatos locais primeiro e cloud apenas quando classe/tier/credenciais permitem), além de `ASSISTANT_MEMORY_WINDOW_MESSAGES` e `ASSISTANT_MEMORY_RETENTION_DAYS`.
+- Validação final: `.venv\Scripts\python.exe -m pytest -q` — 112 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado; `estado.json` válido e `git diff --check` sem erros. Commit solicitado pendente; não realizar `git push` sem confirmação do responsável.

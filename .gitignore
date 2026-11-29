@@ -12,6 +12,7 @@ __pycache__/
 htmlcov/
 *.sqlite3
 *.db
+.context/memory/
 workspace_saida/
 *.pdf
 !docs/

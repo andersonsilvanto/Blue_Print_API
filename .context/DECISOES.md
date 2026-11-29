@@ -98,17 +98,19 @@ Decisão aprovada pelo responsável: a raiz do repositório `Blue_Print_API` é 
 
 ### ADR-011 — Memória com Privacidade
 
-- Status: aprovada como diretriz arquitetural para planejamento da Fase 6; implementação pendente do Bloco 1.
+- Status: aprovada e implementada no FASE 6 — BLOCO 1.
 - Memória de curto prazo corresponde à sessão ativa persistida em SQLite local, com retenção configurável e operação explícita para apagar a sessão.
 - Memória de longo prazo contém somente fatos/preferências mínimos, sanitizados e aprovados pelo usuário, mantidos em `.context/memory/` e revisáveis/removíveis.
 - Conteúdo `private` — mensagens, áudio, transcrições ou fatos — nunca é enviado a provedores externos. Contexto injetado deve ser mínimo e passar pelas políticas do Gateway.
+- Implementação do Bloco 1: mensagens e ações pendentes ficam em `data/assistant_memory.sqlite3`; janela padrão de contexto de 12 mensagens e retenção padrão de 30 dias. Fatos aprovados são persistidos em `.context/memory/facts.json`, sanitizados e ignorados pelo Git. Mensagens privadas tornam a sessão local; fatos privados não são injetados em requisições públicas. Sem Ollama elegível, a chamada falha fechada.
 
 ### ADR-012 — Ações Controladas
 
-- Status: aprovada como diretriz arquitetural para planejamento da Fase 6; implementação pendente.
+- Status: aprovada e implementada no FASE 6 — BLOCO 1 para as ferramentas do assistente.
 - Consultas de leitura autorizadas (status do sistema/provedores, hora/data e contexto em allowlist) podem ser invocadas automaticamente.
 - Alterar arquivos, executar comandos ou acessar recursos sensíveis exige confirmação explícita, por clique ou comando de voz confirmado, vinculada à ação apresentada.
 - Falha ou ambiguidade na confirmação não autoriza a ação. O assistente não executa código gerado automaticamente nem contorna autenticação, escopo ou aprovações existentes.
+- `get_system_datetime`, `get_providers_status` e `get_project_context` são ferramentas automáticas e restritas a leituras seguras. `save_memory_fact` e `create_pipeline_task` apenas criam ações pendentes; o endpoint autenticado de confirmação efetiva a gravação ou inicia o Pipeline somente após decisão explícita. Ações são de uso único e rejeições não produzem efeitos.
 
 ### ADR-013 — Interface HUD Modular
 

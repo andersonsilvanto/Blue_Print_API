@@ -3,6 +3,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Iterable, Iterator
 from contextlib import asynccontextmanager
+from functools import lru_cache
 from pathlib import Path
 from time import perf_counter, time
 from typing import Annotated, Any, Literal
@@ -35,6 +36,21 @@ from pydantic import (
     model_validator,
 )
 
+from app.assistant.contracts import (
+    AssistantActionConfirmationResponse,
+    AssistantActionDecision,
+    AssistantChatRequest,
+    AssistantChatResponse,
+    AssistantSessionResponse,
+    SessionId,
+)
+from app.assistant.memory import (
+    ApprovedFactsStore,
+    AssistantMemoryError,
+    AssistantMemoryStore,
+    PendingActionConflictError,
+)
+from app.assistant.service import AssistantService, AssistantServiceError
 from app.gateway import invoke_gateway_candidates, prepare_gateway_candidates
 from app.models_config import (
     DataClass,
@@ -392,6 +408,139 @@ def list_models(config: ModelsConfigDependency) -> dict[str, Any]:
 
 def get_pipeline_supervisor() -> PipelineSupervisor:
     return PipelineSupervisor()
+
+
+@lru_cache(maxsize=1)
+def get_assistant_memory_store() -> AssistantMemoryStore:
+    return AssistantMemoryStore(
+        PROJECT_ROOT / "data" / "assistant_memory.sqlite3",
+        allowed_root=PROJECT_ROOT,
+    )
+
+
+@lru_cache(maxsize=1)
+def get_approved_facts_store() -> ApprovedFactsStore:
+    return ApprovedFactsStore(
+        PROJECT_ROOT / ".context" / "memory" / "facts.json",
+        allowed_root=PROJECT_ROOT,
+    )
+
+
+def get_assistant_service(
+    config: ModelsConfigDependency,
+    supervisor: Annotated[
+        PipelineSupervisor,
+        Depends(get_pipeline_supervisor),
+    ],
+) -> AssistantService:
+    return AssistantService(
+        config,
+        provider_health_registry,
+        provider_quota_manager,
+        get_assistant_memory_store(),
+        get_approved_facts_store(),
+        supervisor,
+    )
+
+
+def _assistant_error_response(exc: AssistantServiceError) -> HTTPException:
+    code = (
+        "assistant_quota_exhausted"
+        if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        else "assistant_action_conflict"
+        if exc.status_code == status.HTTP_409_CONFLICT
+        else "assistant_provider_unavailable"
+        if exc.status_code in {
+            status.HTTP_502_BAD_GATEWAY,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+        }
+        else "assistant_request_failed"
+    )
+    error_type = (
+        "rate_limit_error"
+        if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        else "invalid_request_error"
+        if exc.status_code == status.HTTP_409_CONFLICT
+        else "service_unavailable"
+    )
+    return HTTPException(
+        status_code=exc.status_code,
+        detail=openai_error(str(exc), error_type, code),
+    )
+
+
+@app.post("/api/assistant/chat", response_model=AssistantChatResponse)
+def assistant_chat(
+    body: AssistantChatRequest,
+    assistant: Annotated[AssistantService, Depends(get_assistant_service)],
+) -> AssistantChatResponse:
+    try:
+        return assistant.chat(body)
+    except AssistantServiceError as exc:
+        raise _assistant_error_response(exc) from exc
+    except AssistantMemoryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=openai_error(
+                "Assistant memory is unavailable.",
+                "service_unavailable",
+                "assistant_memory_unavailable",
+            ),
+        ) from exc
+
+
+@app.get(
+    "/api/assistant/sessions/{session_id}",
+    response_model=AssistantSessionResponse,
+)
+def assistant_session(
+    session_id: SessionId,
+    assistant: Annotated[AssistantService, Depends(get_assistant_service)],
+) -> AssistantSessionResponse:
+    try:
+        return assistant.get_session(session_id)
+    except AssistantMemoryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=openai_error(
+                "Assistant memory is unavailable.",
+                "service_unavailable",
+                "assistant_memory_unavailable",
+            ),
+        ) from exc
+
+
+@app.post(
+    "/api/assistant/actions/{action_id}/confirm",
+    response_model=AssistantActionConfirmationResponse,
+)
+def confirm_assistant_action(
+    action_id: str,
+    decision: AssistantActionDecision,
+    assistant: Annotated[AssistantService, Depends(get_assistant_service)],
+) -> AssistantActionConfirmationResponse:
+    try:
+        return assistant.confirm_action(action_id, approved=decision.approved)
+    except AssistantServiceError as exc:
+        raise _assistant_error_response(exc) from exc
+    except (AssistantMemoryError, PendingActionConflictError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=openai_error(
+                "Assistant action state is unavailable.",
+                "service_unavailable",
+                "assistant_action_unavailable",
+            ),
+        ) from exc
+    except PipelineStateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=openai_error(
+                "The approved Pipeline task could not be completed.",
+                "service_unavailable",
+                "assistant_pipeline_unavailable",
+            ),
+        ) from exc
 
 
 @app.get("/api/dashboard/status")

@@ -1,10 +1,10 @@
 {
-  "fase": "Fase 5",
-  "bloco_atual": "FASE5-BLOCO2",
-  "status": "fase5_concluida_commit_pendente",
+  "fase": "Fase 6",
+  "bloco_atual": "FASE6-BLOCO1",
+  "status": "fase6_bloco1_concluido_commit_pendente",
   "progresso_percentual": 100,
   "unidade_progresso": "bloco_atual",
-  "proximo_passo": "Revisar arquivos staged e criar o commit solicitado; nao fazer push sem confirmacao",
+  "proximo_passo": "Validar a Fase 6 Bloco 1, criar o commit solicitado e nao fazer push sem confirmacao; depois iniciar o Bloco 2 (Voz e HUD)",
   "raiz_oficial": "E:\\blueprint\\Blue_Print_API",
   "python": "3.15.2",
   "venv": ".venv",
@@ -65,6 +65,16 @@
     "Documento Consolidado v3.2 reside em docs e docs/INDEX.md identifica-o como vigente",
     "PDFs dentro de docs sao permitidos no Git e PDFs na raiz continuam ignorados",
     "pytest, ruff check . e pip check passam na Fase 5 completa",
+    "Contratos tipados do assistente cobrem mensagens, fatos aprovados, requests/responses, ferramentas e acoes pendentes",
+    "Memoria de sessao SQLite usa janela e retencao configuraveis e redaction de segredos",
+    "Fatos de longo prazo sao sanitizados, gravados atomicamente somente apos aprovacao e ignorados pelo Git",
+    "Mensagens private tornam a sessao local e nunca usam provedor cloud, mesmo em turnos posteriores",
+    "Fatos private nao sao incluidos em contexto enviado a providers public",
+    "Ferramentas automaticas limitam-se a leituras allowlisted e status sanitizado",
+    "Acoes save_memory_fact e create_pipeline_task aguardam confirmacao humana autenticada e de uso unico",
+    "Endpoints protegidos de chat, historico de sessao e confirmacao de acoes do assistente",
+    "Aliases assistente e jarvis configurados com candidatos locais primeiro, respeitando tier, cotas e classe de dados",
+    "pytest, ruff check . e pip check passam na Fase 6 Bloco 1",
     "pytest, ruff check e pip check passam"
   ],
   "arquivos_alterados": [
@@ -111,7 +121,13 @@
     "tests/test_cli_launcher.py",
     "docs/INDEX.md",
     "docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf",
-    ".gitignore"
+    ".gitignore",
+    "app/assistant/__init__.py",
+    "app/assistant/contracts.py",
+    "app/assistant/memory.py",
+    "app/assistant/tools.py",
+    "app/assistant/service.py",
+    "tests/test_assistant_memory.py"
   ],
   "arquivos_permitidos": [
     "app/main.py",
@@ -203,6 +219,7 @@
     "fase5_bloco1_validation": "96 tests passed; ruff check . passed; pip check clean; GET /ui browser smoke returned HTTP 200; JSON/YAML and git diff --check validated",
     "fase5_bloco2_targeted_validation": "7 tests passed in tests/test_cli_launcher.py; ruff check app/cli.py tests/test_cli_launcher.py passed; PowerShell parser accepted iniciar_orquestradora.ps1",
     "fase5_document_organization": "v3.2 PDF exists at docs/Documento_Consolidado_Orquestradora_Multiagente_v3_2.pdf; docs/INDEX.md names it current; no PDF files found in repository root; historical docs duplicate preserved",
-    "fase5_complete_validation": "103 tests passed; ruff check . passed; pip check clean; PowerShell parser, CLI help, JSON/YAML and git diff --check passed"
+    "fase5_complete_validation": "103 tests passed; ruff check . passed; pip check clean; PowerShell parser, CLI help, JSON/YAML and git diff --check passed",
+    "fase6_bloco1_validation": "112 tests passed; ruff check . passed; pip check clean; estado.json valid; git diff --check passed"
   }
 }

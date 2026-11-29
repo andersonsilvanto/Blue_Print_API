@@ -85,6 +85,8 @@ def test_models_lists_configured_public_aliases() -> None:
         "rapido",
         "raciocinio",
         "local",
+        "assistente",
+        "jarvis",
     }
 
 
