@@ -174,4 +174,4 @@ curl -X GET "http://127.0.0.1:8000/health" \
 
 ## 👥 Autor
 
-Desenvolvido por [Anderson Silva](https://github.com/andersonsilvanto).
+Desenvolvido por [Anderson Silvanto](https://github.com/andersonsilvanto).
