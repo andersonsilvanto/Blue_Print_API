@@ -125,16 +125,27 @@ class TelemetryStore:
                 raise TelemetryStoreError("Telemetry event could not be created.")
             return cursor.lastrowid
 
-    def finish_event(self, event_id: int, result: TelemetryResult) -> None:
+    def finish_event(
+        self,
+        event_id: int,
+        result: TelemetryResult,
+        *,
+        provider: str | None = None,
+        model: str | None = None,
+    ) -> None:
         with self._database() as connection:
             cursor = connection.execute(
                 """
                 UPDATE telemetry_events
-                SET latency_ms = ?, status = ?, attempts = ?, error_code = ?,
+                SET provider = COALESCE(?, provider),
+                    model = COALESCE(?, model),
+                    latency_ms = ?, status = ?, attempts = ?, error_code = ?,
                     prompt_tokens = ?, completion_tokens = ?, total_tokens = ?
                 WHERE id = ? AND status = 'in_progress'
                 """,
                 (
+                    provider,
+                    model,
                     result.latency_ms,
                     result.status,
                     result.attempts,

@@ -25,10 +25,19 @@ from pydantic import (
 from app.models_config import (
     DataClass,
     ModelsConfig,
+    ProviderConfig,
     get_telemetry_retention_days,
     load_models_config,
 )
-from app.routing import resolve_alias
+from app.quota import ProviderQuotaManager, QuotaExceededError
+from app.resilience import (
+    NoAvailableProviderError,
+    ProviderHealthRegistry,
+    ResilienceSettings,
+    invoke_with_resilience,
+    sanitized_provider_error_code,
+)
+from app.routing import ProviderCandidate, eligible_candidates
 from app.security import require_gateway_key
 from app.telemetry import TelemetryStore, TelemetryStoreError
 from app.telemetry.store import (
@@ -44,6 +53,10 @@ telemetry_store = TelemetryStore(
     allowed_root=PROJECT_ROOT,
 )
 load_dotenv(PROJECT_ROOT / ".env")
+provider_health_registry = ProviderHealthRegistry(
+    ResilienceSettings.from_environment()
+)
+provider_quota_manager = ProviderQuotaManager()
 litellm.turn_off_message_logging = True
 litellm.set_verbose = False
 ModelsConfigDependency = Annotated[ModelsConfig, Depends(load_models_config)]
@@ -261,6 +274,59 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/health/providers")
+def health_providers(config: ModelsConfigDependency) -> dict[str, list[dict[str, Any]]]:
+    providers: list[dict[str, Any]] = []
+    for name, provider in config.providers.items():
+        health = provider_health_registry.snapshot(name)
+        quota = provider_quota_manager.snapshot(name, provider)
+        enabled = provider.enabled
+        providers.append(
+            {
+                "name": name,
+                "tier": provider.tier,
+                "data_classes": provider.data_classes,
+                "status": (
+                    "disabled"
+                    if not enabled
+                    else health.status
+                ),
+                "consecutive_failures": health.consecutive_failures,
+                "last_error": health.last_error,
+                "cooldown_seconds_remaining": (
+                    round(health.cooldown_seconds_remaining, 1)
+                    if enabled
+                    else 0.0
+                ),
+                "cooldown_expires_at": (
+                    health.cooldown_expires_at.isoformat()
+                    if enabled and health.cooldown_expires_at is not None
+                    else None
+                ),
+                "quota": {
+                    "requests_per_minute": {
+                        "used": quota.minute_used,
+                        "limit": quota.minute_limit,
+                        "remaining": quota.minute_remaining,
+                    },
+                    "requests_per_day": {
+                        "used": quota.day_used,
+                        "limit": quota.day_limit,
+                        "remaining": quota.day_remaining,
+                    },
+                    "max_tokens_per_request": provider.max_tokens_per_request,
+                    "last_validated": (
+                        provider.last_validated.isoformat()
+                        if provider.last_validated is not None
+                        else None
+                    ),
+                    "privacy_policy_approved": provider.privacy_policy_approved,
+                },
+            }
+        )
+    return {"providers": providers}
+
+
 @app.get("/v1/models")
 def list_models(config: ModelsConfigDependency) -> dict[str, Any]:
     return {
@@ -293,12 +359,26 @@ def _telemetry_error_response() -> JSONResponse:
     )
 
 
+def _quota_blocked_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        content=openai_error(
+            "All eligible providers have exhausted their configured quotas.",
+            "rate_limit_error",
+            "BLOQUEADA_POR_COTA",
+        ),
+    )
+
+
 def _record_telemetry_result(
     event_id: int,
     started_at: float,
     event_status: Literal["success", "error"],
     error_code: TelemetryErrorCode | None = None,
     token_counts: dict[str, int] | None = None,
+    attempts: int = 1,
+    provider: str | None = None,
+    model: str | None = None,
 ) -> bool:
     try:
         telemetry_store.finish_event(
@@ -306,10 +386,12 @@ def _record_telemetry_result(
             TelemetryResult(
                 latency_ms=max(0, int((perf_counter() - started_at) * 1000)),
                 status=event_status,
-                attempts=1,
+                attempts=attempts,
                 error_code=error_code,
                 **(token_counts or {}),
             ),
+            provider=provider,
+            model=model,
         )
     except TelemetryStoreError:
         return False
@@ -321,11 +403,16 @@ def _stream_chat_chunks(
     model_alias: str,
     event_id: int,
     started_at: float,
+    provider_name: str,
+    provider: str,
+    model: str,
+    attempts: int,
 ) -> Iterator[str]:
     stream_id = f"chatcmpl-{uuid4().hex}"
     created = int(time())
     event_status: Literal["success", "error"] = "error"
     error_code: TelemetryErrorCode | None = "invalid_provider_response"
+    provider_failure: str | None = None
     token_counts: dict[str, int] = {}
     telemetry_failed = False
     try:
@@ -352,8 +439,18 @@ def _stream_chat_chunks(
     except GeneratorExit:
         error_code = "stream_interrupted"
         raise
-    except (ProviderAPIError, litellm.exceptions.APIError):
+    except (ProviderAPIError, litellm.exceptions.APIError) as exc:
         error_code = "provider_unavailable"
+        provider_failure = sanitized_provider_error_code(exc)
+        error = openai_error(
+            "The local model provider is unavailable.",
+            "service_unavailable",
+            "provider_unavailable",
+        )
+        yield f"data: {json.dumps(error, separators=(',', ':'))}\n\n"
+    except (TimeoutError, ConnectionError, OSError) as exc:
+        error_code = "provider_unavailable"
+        provider_failure = sanitized_provider_error_code(exc)
         error = openai_error(
             "The local model provider is unavailable.",
             "service_unavailable",
@@ -362,6 +459,7 @@ def _stream_chat_chunks(
         yield f"data: {json.dumps(error, separators=(',', ':'))}\n\n"
     except (TypeError, ValueError, RuntimeError):
         error_code = "invalid_provider_response"
+        provider_failure = "invalid_response"
         error = openai_error(
             "The model provider returned an invalid response.",
             "provider_error",
@@ -373,16 +471,30 @@ def _stream_chat_chunks(
         if callable(close):
             try:
                 close()
-            except (TypeError, ValueError, RuntimeError):
-                if event_status == "success":
-                    event_status = "error"
-                    error_code = "invalid_provider_response"
+            except (ProviderAPIError, litellm.exceptions.APIError) as exc:
+                event_status = "error"
+                error_code = "provider_unavailable"
+                provider_failure = sanitized_provider_error_code(exc)
+            except (OSError, RuntimeError, TypeError, ValueError):
+                event_status = "error"
+                error_code = "invalid_provider_response"
+                provider_failure = "invalid_response"
+        if event_status == "success":
+            provider_health_registry.record_success(provider_name)
+        elif provider_failure is not None:
+            provider_health_registry.record_failure(
+                provider_name,
+                provider_failure,
+            )
         telemetry_failed = not _record_telemetry_result(
             event_id,
             started_at,
             event_status,
             error_code,
             token_counts,
+            attempts=attempts,
+            provider=provider,
+            model=model,
         )
     if telemetry_failed:
         error = openai_error(
@@ -392,6 +504,51 @@ def _stream_chat_chunks(
         )
         yield f"data: {json.dumps(error, separators=(',', ':'))}\n\n"
     yield "data: [DONE]\n\n"
+
+
+def _build_completion_options(
+    body: ChatCompletionRequest,
+    candidate: ProviderCandidate,
+    messages: list[dict[str, Any]],
+    provider_config: ProviderConfig,
+) -> dict[str, Any]:
+    target = candidate.target
+    uses_tools = bool(body.tools) or any(
+        message.tool_calls for message in body.messages
+    )
+    provider_model = (
+        f"ollama_chat/{target.model}"
+        if target.provider == "ollama" and uses_tools
+        else f"{target.provider}/{target.model}"
+    )
+    options: dict[str, Any] = {
+        "model": provider_model,
+        "messages": messages,
+        "api_base": target.base_url,
+        "stream": body.stream,
+    }
+    if body.temperature is not None:
+        options["temperature"] = body.temperature
+    options["max_tokens"] = (
+        body.max_tokens
+        if body.max_tokens is not None
+        else provider_config.max_tokens_per_request
+    )
+    if body.reasoning_effort is not None and target.provider != "ollama":
+        options["reasoning_effort"] = body.reasoning_effort
+    if body.tools is not None:
+        options["tools"] = [
+            tool.model_dump(exclude_none=True) for tool in body.tools
+        ]
+    if body.tool_choice is not None:
+        options["tool_choice"] = (
+            body.tool_choice.model_dump(exclude_none=True)
+            if isinstance(body.tool_choice, NamedToolChoice)
+            else body.tool_choice
+        )
+    if body.stream_options is not None and body.stream:
+        options["stream_options"] = body.stream_options.model_dump(exclude_none=True)
+    return options
 
 
 @app.post("/v1/chat/completions", response_model=None)
@@ -406,13 +563,42 @@ def create_chat_completion(
         else "private"
     )
 
-    target = resolve_alias(config, body.model, data_class)
-    uses_tools = bool(body.tools) or any(message.tool_calls for message in body.messages)
-    provider_model = (
-        f"ollama_chat/{target.model}"
-        if target.provider == "ollama" and uses_tools
-        else f"{target.provider}/{target.model}"
-    )
+    candidates = eligible_candidates(config, body.model, data_class)
+    healthy_candidates = [
+        candidate
+        for candidate in candidates
+        if provider_health_registry.can_attempt(candidate.name)
+    ]
+    if not healthy_candidates:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=openai_error(
+                "All eligible providers are currently in cooldown.",
+                "service_unavailable",
+                "provider_cooldown",
+            ),
+        )
+
+    token_eligible_candidates = [
+        candidate
+        for candidate in healthy_candidates
+        if body.max_tokens is None
+        or body.max_tokens <= config.providers[candidate.name].max_tokens_per_request
+    ]
+    if not token_eligible_candidates:
+        return _quota_blocked_response()
+
+    available_candidates = [
+        candidate
+        for candidate in token_eligible_candidates
+        if provider_quota_manager.can_reserve(
+            candidate.name,
+            config.providers[candidate.name],
+        )
+    ]
+    if not available_candidates:
+        return _quota_blocked_response()
+
     messages: list[dict[str, Any]] = []
     for message in body.messages:
         serialized_message = message.model_dump(exclude_none=True)
@@ -420,35 +606,11 @@ def create_chat_completion(
             serialized_message["content"] = None
         messages.append(serialized_message)
 
-    completion_options: dict[str, Any] = {
-        "model": provider_model,
-        "messages": messages,
-        "api_base": target.base_url,
-        "stream": body.stream,
-    }
-    if body.temperature is not None:
-        completion_options["temperature"] = body.temperature
-    if body.max_tokens is not None:
-        completion_options["max_tokens"] = body.max_tokens
-    if body.reasoning_effort is not None and target.provider != "ollama":
-        completion_options["reasoning_effort"] = body.reasoning_effort
-    if body.tools is not None:
-        completion_options["tools"] = [
-            tool.model_dump(exclude_none=True) for tool in body.tools
-        ]
-    if body.tool_choice is not None:
-        completion_options["tool_choice"] = (
-            body.tool_choice.model_dump(exclude_none=True)
-            if isinstance(body.tool_choice, NamedToolChoice)
-            else body.tool_choice
-        )
-    if body.stream_options is not None and body.stream:
-        completion_options["stream_options"] = body.stream_options.model_dump(exclude_none=True)
-
+    initial_candidate = available_candidates[0]
     try:
         event_id = telemetry_store.start_event(
-            provider=target.provider,
-            model=target.model,
+            provider=initial_candidate.target.provider,
+            model=initial_candidate.target.model,
             alias=body.model,
             data_class=data_class,
         )
@@ -456,42 +618,90 @@ def create_chat_completion(
         return _telemetry_error_response()
     started_at = perf_counter()
 
-    if body.stream:
-        try:
-            response = litellm.completion(**completion_options)
-        except (ProviderAPIError, litellm.exceptions.APIError):
-            if not _record_telemetry_result(
-                event_id, started_at, "error", "provider_unavailable"
-            ):
-                return _telemetry_error_response()
-            return JSONResponse(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                content=openai_error(
-                    "The local model provider is unavailable.",
-                    "service_unavailable",
-                    "provider_unavailable",
-                ),
-            )
-        return StreamingResponse(
-            _stream_chat_chunks(response, body.model, event_id, started_at),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-
     try:
-        response = litellm.completion(**completion_options)
-    except (ProviderAPIError, litellm.exceptions.APIError):
+        result = invoke_with_resilience(
+            available_candidates,
+            lambda candidate: litellm.completion(
+                **_build_completion_options(
+                    body,
+                    candidate,
+                    messages,
+                    config.providers[candidate.name],
+                )
+            ),
+            provider_health_registry,
+            defer_success=body.stream,
+            reserve_attempt=lambda candidate: provider_quota_manager.try_reserve(
+                candidate.name,
+                config.providers[candidate.name],
+            ),
+        )
+    except QuotaExceededError:
         if not _record_telemetry_result(
-            event_id, started_at, "error", "provider_unavailable"
+            event_id,
+            started_at,
+            "error",
+            "provider_unavailable",
+            attempts=1,
+            provider=initial_candidate.target.provider,
+            model=initial_candidate.target.model,
+        ):
+            return _telemetry_error_response()
+        return _quota_blocked_response()
+    except NoAvailableProviderError:
+        if not _record_telemetry_result(
+            event_id,
+            started_at,
+            "error",
+            "provider_unavailable",
+            attempts=1,
+            provider=initial_candidate.target.provider,
+            model=initial_candidate.target.model,
         ):
             return _telemetry_error_response()
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=openai_error(
-                "The local model provider is unavailable.",
+                "All eligible providers are currently in cooldown.",
+                "service_unavailable",
+                "provider_cooldown",
+            ),
+        )
+    if result.error is not None or result.response is None:
+        if not _record_telemetry_result(
+            event_id,
+            started_at,
+            "error",
+            "provider_unavailable",
+            attempts=result.attempts,
+            provider=result.candidate.target.provider,
+            model=result.candidate.target.model,
+        ):
+            return _telemetry_error_response()
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=openai_error(
+                "Eligible providers could not complete the request.",
                 "service_unavailable",
                 "provider_unavailable",
             ),
+        )
+
+    response = result.response
+    if body.stream:
+        return StreamingResponse(
+            _stream_chat_chunks(
+                response,
+                body.model,
+                event_id,
+                started_at,
+                result.candidate.name,
+                result.candidate.target.provider,
+                result.candidate.target.model,
+                result.attempts,
+            ),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     response_data = (
@@ -501,8 +711,18 @@ def create_chat_completion(
     )
     choices = response_data.get("choices", []) if isinstance(response_data, dict) else []
     if not isinstance(choices, list) or not choices:
+        provider_health_registry.record_failure(
+            result.candidate.name,
+            "invalid_response",
+        )
         if not _record_telemetry_result(
-            event_id, started_at, "error", "invalid_provider_response"
+            event_id,
+            started_at,
+            "error",
+            "invalid_provider_response",
+            attempts=result.attempts,
+            provider=result.candidate.target.provider,
+            model=result.candidate.target.model,
         ):
             return _telemetry_error_response()
         return JSONResponse(
@@ -519,6 +739,9 @@ def create_chat_completion(
         started_at,
         "success",
         token_counts=_usage_token_counts(response_data.get("usage")),
+        attempts=result.attempts,
+        provider=result.candidate.target.provider,
+        model=result.candidate.target.model,
     ):
         return _telemetry_error_response()
 

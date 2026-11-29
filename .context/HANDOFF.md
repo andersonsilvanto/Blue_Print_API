@@ -2,7 +2,9 @@
 
 ## Estado atual
 
-- **Fase 1 concluída em 100%** na raiz oficial `E:\blueprint\Blue_Print_API`; Bloco 9 é o bloco atual/final.
+- **Fase 1 concluída em 100%** na raiz oficial `E:\blueprint\Blue_Print_API`.
+- **FASE2-BLOCO1 concluído**: resiliência de provedores, cooldown e diagnóstico `/health/providers` implementados e validados.
+- **FASE2-BLOCO2 concluído**: cotas por janela, limites de tokens e avaliador padronizado implementados e validados.
 - Streaming SSE e tool calling compatíveis com o formato OpenAI/Cline; o reteste real anterior respondeu `200 OK`.
 - O Bloco 8 remove registros expirados no startup, com retenção padrão de 30 dias e falha de limpeza sem derrubar a API.
 - Telemetria operacional em SQLite registra apenas metadados; prompts e respostas não são persistidos.
@@ -41,9 +43,28 @@
 - Reteste real do Cline realizado com sucesso em 2026-11-28 (`200 OK` confirmado no Uvicorn); `reasoning_effort` é omitido ao usar Ollama.
 - Testes cobrem persistência dos campos permitidos, ausência de prompts/respostas, falha fechada do SQLite, bloqueio de provedor remoto para dados privados e gravação de erros/usage no streaming.
 
+## FASE 2 — BLOCO 1
+
+- Cada chamada permite até três tentativas por padrão. HTTP 429 usa `Retry-After` quando válido; timeout, falha de conexão e HTTP 5xx usam backoff exponencial com jitter.
+- O estado de cada provedor é mantido em memória com falhas consecutivas, último código de erro sanitizado e expiração de cooldown. Os limites podem ser configurados por `PROVIDER_MAX_ATTEMPTS`, `PROVIDER_FAILURE_THRESHOLD`, `PROVIDER_COOLDOWN_SECONDS`, `PROVIDER_BACKOFF_BASE_SECONDS` e `PROVIDER_BACKOFF_MAX_SECONDS`.
+- Fallback só considera provedores habilitados e elegíveis para a mesma classe de dados e tier mínimo; requests `private` continuam restritas a Ollama em loopback.
+- `GET /health/providers` exige Bearer Token e retorna nome, tier, classes, estado e dados de cooldown, sem URL ou credenciais.
+- Telemetria atualiza provider/model para o candidato efetivamente utilizado e registra a contagem real de tentativas, sem incluir conteúdo de mensagens.
+- `pyproject.toml` define `pythonpath = ["."]` para o pytest.
+- Validação final: `.venv\Scripts\python.exe -m pytest -q` — 51 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado.
+
+## FASE 2 — BLOCO 2
+
+- `ProviderConfig` aceita `rpm_limit`, `rpd_limit`, `max_tokens_per_request`, `last_validated` e `privacy_policy_approved`; na ausência de configuração, os tetos locais são 60 RPM, 1000 RPD e 4096 tokens por requisição, sem alegar que sejam cotas verificadas do fornecedor.
+- `ProviderQuotaManager` reserva chamadas de forma atômica por provedor/modelo e janela UTC de minuto/dia; as janelas se reiniciam automaticamente. Retries também consomem reserva local. Um limite esgotado exclui o candidato apenas para a chamada atual.
+- Candidatos de fallback continuam sujeitos a data class e tier mínimo. Se não houver quota compatível, a API retorna HTTP 429 com `BLOQUEADA_POR_COTA`; requisições acima do limite de tokens não são reduzidas silenciosamente.
+- `/health/providers` expõe uso, limite e saldo RPM/RPD, máximo de tokens e metadados de validação/aprovação, sem URLs, credenciais ou payloads.
+- `python -m app.evaluator <provider_key> --json` executa probes sintéticos de conectividade/autenticação, JSON estruturado e geração de código; não imprime respostas, nunca executa o código gerado e exige aprovação humana separada. Não faz carga artificial para descobrir cotas reais.
+- Validação: `.venv\Scripts\python.exe -m pytest -q` — 60 passaram; `ruff check .` — aprovado; `pip check` — nenhum requisito quebrado; `python -m app.evaluator --help` confirmado sem chamada a provedor.
+
 ## Próximo passo e pendências
 
-- Definir escopo da Fase 2.
+- Definir o escopo da Fase 3.
 - O purge é executado no startup; não existe limpeza recorrente enquanto o processo está ativo nem rotação/compactação física do arquivo SQLite.
 - O Bloco 9 foi testado com LiteLLM mockado; o reteste real do Cline de 2026-11-28 está registrado acima.
 - Campos adicionais ainda não aprovados (`top_p`, `n`, `stop`, `presence_penalty`, `frequency_penalty`, `response_format`, `user`, `seed`) continuam rejeitados até decisão explícita.

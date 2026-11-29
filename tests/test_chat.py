@@ -15,6 +15,8 @@ from app.models_config import (
     ProviderConfig,
     load_models_config,
 )
+from app.quota import ProviderQuotaManager
+from app.resilience import ProviderHealthRegistry, ResilienceSettings
 from app.routing import is_loopback_url, resolve_alias
 from app.telemetry import TelemetryStore, TelemetryStoreError
 
@@ -45,6 +47,18 @@ CHAT_BODY = {
 @pytest.fixture(autouse=True)
 def gateway_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GATEWAY_API_KEY", "test-gateway-key")
+    monkeypatch.setattr(
+        "app.main.provider_health_registry",
+        ProviderHealthRegistry(
+            ResilienceSettings(backoff_base_seconds=0.01, backoff_max_seconds=0.02),
+            sleeper=lambda _: None,
+            jitter=lambda low, high: (low + high) / 2,
+        ),
+    )
+    monkeypatch.setattr(
+        "app.main.provider_quota_manager",
+        ProviderQuotaManager(),
+    )
     monkeypatch.setattr(
         "app.main.telemetry_store",
         TelemetryStore(
@@ -358,8 +372,9 @@ def test_provider_failure_returns_sanitized_error_without_echoing_content(
     assert "RuntimeError" not in response.text
     record = read_telemetry(tmp_path / "telemetry.sqlite3")[0]
     assert record["status"] == "error"
-    assert record["attempts"] == 1
+    assert record["attempts"] == 3
     assert record["error_code"] == "provider_unavailable"
+    assert completion.call_count == 3
     assert secret_prompt not in str(record)
 
 
@@ -573,7 +588,7 @@ def test_private_stream_does_not_fallback_when_ollama_is_unavailable(
     assert response.json()["error"]["code"] == "provider_unavailable"
     assert response.headers["content-type"].startswith("application/json")
     assert "[DONE]" not in response.text
-    completion.assert_called_once()
+    assert completion.call_count == 3
     options = completion.call_args.kwargs
     assert options["model"] == "ollama/llama3.1:8b"
     assert options["stream"] is True

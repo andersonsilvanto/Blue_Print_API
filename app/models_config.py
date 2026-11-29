@@ -1,4 +1,5 @@
 import os
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
@@ -45,6 +46,11 @@ class ProviderConfig(BaseModel):
     tier: Tier
     data_classes: list[DataClass] = Field(default_factory=list)
     enabled: bool = False
+    rpm_limit: int = Field(default=60, gt=0)
+    rpd_limit: int = Field(default=1000, gt=0)
+    max_tokens_per_request: int = Field(default=4096, gt=0)
+    last_validated: date | None = None
+    privacy_policy_approved: bool = False
 
 
 class ModelsConfig(BaseModel):

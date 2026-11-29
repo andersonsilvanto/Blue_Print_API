@@ -26,6 +26,9 @@ Blue_Print_API/
 │   ├── main.py              # Ponto de entrada FastAPI, endpoints de Chat e Health
 │   ├── models_config.py     # Esquemas Pydantic para validação de modelos e configuração
 │   ├── routing.py           # Lógica de resolução de aliases e seleção de provedores
+│   ├── resilience.py        # Retentativas, backoff, cooldown e seleção resiliente
+│   ├── quota.py             # Contadores atômicos de RPM/RPD e limites por modelo
+│   ├── evaluator.py         # Avaliação sob demanda sem executar código gerado
 │   ├── security.py          # Middleware e dependências de autenticação (Bearer Token)
 │   └── telemetry/
 │       ├── __init__.py
@@ -35,7 +38,9 @@ Blue_Print_API/
 ├── tests/
 │   ├── test_chat.py         # Testes automatizados para endpoints de chat/completions
 │   ├── test_health.py       # Testes automatizados para checagem de saúde e segurança
-│   └── test_telemetry.py    # Testes de privacidade e persistência SQLite
+│   ├── test_telemetry.py    # Testes de privacidade e persistência SQLite
+│   ├── test_resilience.py   # Retentativas, fallback e cooldown
+│   └── test_quota_evaluator.py # Cotas e avaliador de provedores
 ├── docs/                    # Documentos técnicos e especificações do projeto
 ├── requirements-dev.lock    # Dependências fixadas do projeto (Lockfile)
 ├── .env.example             # Exemplo de variáveis de ambiente
@@ -95,11 +100,21 @@ Blue_Print_API/
    ```env
    GATEWAY_API_KEY=sua-chave-secreta-aqui
    TELEMETRY_RETENTION_DAYS=30
+   PROVIDER_MAX_ATTEMPTS=3
+   PROVIDER_FAILURE_THRESHOLD=3
+   PROVIDER_COOLDOWN_SECONDS=30
+   PROVIDER_BACKOFF_BASE_SECONDS=0.5
+   PROVIDER_BACKOFF_MAX_SECONDS=8
    ```
    A telemetria é removida automaticamente na inicialização quando ultrapassa o prazo configurado (30 dias por padrão).
+   As chamadas ao provedor tentam no máximo três vezes, respeitam `Retry-After` para HTTP 429 e aplicam backoff exponencial com jitter para falhas transitórias. Provedores com falhas consecutivas entram em cooldown temporário; esses limites podem ser ajustados pelas variáveis acima.
 
 5. **Ajuste o arquivo de configuração de modelos (`config/models.yaml`)**:
-   Garanta que os provedores desejados estejam habilitados e mapeados nos aliases correspondentes.
+   Garanta que os provedores desejados estejam habilitados e mapeados nos aliases correspondentes. Cada provedor aceita `rpm_limit`, `rpd_limit`, `max_tokens_per_request`, `last_validated` e `privacy_policy_approved`. Os limites omitidos usam tetos locais conservadores de 60 requisições/minuto, 1000/dia e 4096 tokens por requisição; eles não representam cotas verificadas do fornecedor. Registre a data e a aprovação de política somente após revisão humana.
+
+   As chamadas são contabilizadas por provedor/modelo em janelas UTC de minuto e dia. Quando não há cota configurada disponível, a API responde HTTP 429 com `BLOQUEADA_POR_COTA` e não rebaixa o tier.
+
+   Para avaliar sob demanda um provedor configurado, execute `python -m app.evaluator <provider_key> --json`. O utilitário faz chamadas sintéticas para conectividade/autenticação, JSON estruturado e geração de código; não imprime payloads, não executa código gerado e não aprova automaticamente o provedor. As chaves devem estar no ambiente conforme o LiteLLM espera.
 
 ---
 
@@ -157,7 +172,11 @@ Todas as rotas protegidas exigem o cabeçalho de autorização HTTP Bearer:
   }
   ```
 
-### 2. Chat Completions (OpenAI-compatible)
+### 2. Diagnóstico de provedores
+- **Rota**: `GET /health/providers`
+- **Descrição**: Retorna tier, classes de dados permitidas, estado `healthy`, `cooldown` ou `disabled` e uso/limites atuais de RPM/RPD para cada provedor configurado. A resposta não inclui URLs nem credenciais.
+
+### 3. Chat Completions (OpenAI-compatible)
 - **Rota**: `POST /v1/chat/completions` (conforme especificação LiteLLM/OpenAI integrada em `app/main.py`)
 - **Descrição**: Encaminha requisições síncronas ou em streaming SSE conforme alias, classe de dados e tier. Preserva `tools`, `tool_choice` e `tool_calls`; a API encaminha as ferramentas ao modelo, mas não as executa.
 

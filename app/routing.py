@@ -38,11 +38,17 @@ class RouteTarget:
     base_url: str
 
 
-def resolve_alias(
+@dataclass(frozen=True)
+class ProviderCandidate:
+    name: str
+    target: RouteTarget
+
+
+def eligible_candidates(
     config: ModelsConfig,
     alias: str,
     data_class: DataClass,
-) -> RouteTarget:
+) -> list[ProviderCandidate]:
     alias_config = config.aliases.get(alias)
     if alias_config is None:
         raise HTTPException(
@@ -57,6 +63,7 @@ def resolve_alias(
             },
         )
 
+    candidates: list[ProviderCandidate] = []
     for candidate_name in alias_config.candidates:
         provider = config.providers.get(candidate_name)
         if (
@@ -72,20 +79,38 @@ def resolve_alias(
             and data_class in provider.data_classes
             and TIER_RANK[provider.tier] >= TIER_RANK[alias_config.min_tier]
         ):
-            return RouteTarget(
-                provider=provider.provider,
-                model=provider.model,
-                base_url=provider.base_url,
+            candidates.append(
+                ProviderCandidate(
+                    name=candidate_name,
+                    target=RouteTarget(
+                        provider=provider.provider,
+                        model=provider.model,
+                        base_url=provider.base_url,
+                    ),
+                )
             )
+
+    if candidates:
+        return candidates
 
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail={
             "error": {
-                "message": "No eligible provider is available for this model and data class.",
+                "message": (
+                    "No provider satisfies the requested data class and minimum tier."
+                ),
                 "type": "service_unavailable",
                 "param": "model",
                 "code": "model_unavailable",
             }
         },
     )
+
+
+def resolve_alias(
+    config: ModelsConfig,
+    alias: str,
+    data_class: DataClass,
+) -> RouteTarget:
+    return eligible_candidates(config, alias, data_class)[0].target

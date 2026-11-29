@@ -1,3 +1,3 @@
 # Active Context
 
-FASE 1 concluída em 100% (Blocos 0–9). O Bloco 9 valida streaming SSE OpenAI-compatible, tool calling encaminhado ao LiteLLM e `tool_calls` preservado sem persistir argumentos; autenticação, tier mínimo e política private bloqueiam chamadas indevidas antes do stream/provedor. Falha do Ollama retorna erro sanitizado sem fallback remoto. O Bloco 8 executa purge de registros expirados no startup (30 dias padrão). Validação: 44 testes, Ruff e pip check aprovados. Próximo: definir escopo da Fase 2.
+Fase 1 concluída. FASE2-BLOCO1 e FASE2-BLOCO2 concluídos: retentativas/cooldown/fallback por tier; cotas RPM/RPD por provedor/modelo com teto de tokens; health de provedores sem segredos; avaliador CLI de conectividade, JSON e geração de código sem execução ou aprovação automática. Validação atual: 60 testes, Ruff e pip check aprovados. Próximo: definir escopo da Fase 3.
